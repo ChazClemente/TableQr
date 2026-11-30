@@ -58,7 +58,11 @@ import { SupabaseService } from '../../store/supabase.service';
             }
           </nav>
         }
-        <main class="flex-1 min-w-0 p-6" [class.max-w-5xl]="!isKitchen()" [class.mx-auto]="!isKitchen()" [class.md:p-10]="!isKitchen()">
+        <main class="flex-1 min-w-0"
+  [class.p-6]="!isWide()"
+  [class.max-w-5xl]="!isKitchen() && !isWide()"
+  [class.mx-auto]="!isKitchen() && !isWide()"
+  [class.md:p-10]="!isKitchen() && !isWide()">
           <ng-content />
           <router-outlet />
         </main>
@@ -72,6 +76,9 @@ export class AdminLayout {
   private supabase = inject(SupabaseService);
     role = signal('');
   isKitchen = computed(() => this.role() === 'kitchen');
+  isWide(): boolean {
+  return this.router.url.split('?')[0].startsWith('/admin/menu'); // swap in your menu manager's actual path
+}
 
   kitchenNav = [
     { label: 'Kitchen Display',     link: '/admin/kds',          icon: '🍳' },

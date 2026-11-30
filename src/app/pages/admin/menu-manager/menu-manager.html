@@ -1,251 +1,244 @@
-<div class="min-h-screen" style="background: #F4ECD8">
+<div class="h-screen flex flex-col overflow-hidden w-full" style="background: #F4ECD8">
   
-
-  <div class="max-w-6xl mx-auto px-6 py-8">
-    <div class="flex items-start justify-between flex-wrap gap-4 mb-6">
+  <!-- Hero Banner -->
+  <div class="relative shrink-0 overflow-hidden w-full border-b" style="border-color: #C4A882; background: linear-gradient(135deg, #5C2E0A 0%, #7A3B1E 70%, #8B5239 100%);">
+    <img
+      src="https://images.unsplash.com/photo-1565299585323-38d6b0865b47?w=800&h=200&fit=crop&auto=format"
+      alt="Filipino food spread"
+      class="absolute inset-0 w-full h-full object-cover opacity-25"
+    />
+    <div class="relative w-full max-w-[1400px] mx-auto px-6 py-6 md:py-8 flex items-end justify-between">
       <div>
-        <h2 class="text-2xl font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">Menu Manager</h2>
-        <p class="text-xs mt-1" style="color: #9B7B5A">
-          Master data source for all menu items, categories, prices, and modifier add-ons. Changes feed the customer menu and kitchen availability panel.
+        <p class="text-[10px] md:text-xs tracking-widest mb-1" style="color: #E8D5B0; letter-spacing: 0.18em;">INVENTORY MANAGEMENT</p>
+        <h2 class="text-2xl md:text-3xl text-white" style="font-family: 'Playfair Display', serif; font-weight: 600;">Menu Manager</h2>
+        <p class="text-xs md:text-sm mt-1" style="color: #E8D5B0;">
+          Master data source for all menu items, categories, prices, and modifier add-ons.
         </p>
       </div>
       <button (click)="openNew()"
-        class="px-4 py-2 text-sm font-bold rounded hover:opacity-90 transition-all flex-shrink-0"
-        style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
+        class="px-5 py-2.5 text-sm font-bold rounded shadow-sm hover:opacity-90 transition-all flex-shrink-0"
+        style="background: #FFF8EE; color: #7A3B1E; font-family: Lato">
         + New Item
       </button>
     </div>
+  </div>
 
-    @if (setupChecklist.length > 0) {
-      <section class="mb-5 rounded border px-4 py-3" style="background: #FFF8EE; border-color: #C4A882">
-        <div class="flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <p class="text-sm font-bold" style="color: #2C1810; font-family: 'Playfair Display', serif">Menu setup checklist</p>
-            <p class="text-xs mt-1" style="color: #9B7B5A">{{ incompleteSetupCount }} item{{ incompleteSetupCount === 1 ? '' : 's' }} need a recipe mapping.</p>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            @for (entry of setupChecklist; track entry.id) {
-              <button type="button" (click)="manageRecipe(entry.id)"
-                class="text-xs px-2 py-1 rounded border" style="border-color: #C4A882; color: #7A3B1E">
+  <!-- Main Content -->
+  <div class="flex flex-1 min-h-0 w-full max-w-[1400px] mx-auto">
+    
+    <!-- LEFT: Sidebar Filters (Scrollable) -->
+    <aside class="w-72 shrink-0 flex flex-col h-full border-r overflow-y-auto custom-scrollbar p-4 gap-5" style="border-color: #E8D5B0; background: #FFF8EE">
+      
+      <!-- Search -->
+      <div class="relative shrink-0">
+        <span class="absolute left-3 top-2.5 text-xs" style="color: #C4A882">🔍</span>
+        <input class="w-full text-sm pl-8 pr-3 py-2 rounded border outline-none focus:ring-1"
+          style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
+          placeholder="Search items..."
+          [(ngModel)]="search" />
+      </div>
+
+      <!-- Setup Checklist -->
+      @if (setupChecklist.length > 0) {
+        <div class="rounded border p-3 shrink-0" style="background: #F4ECD8; border-color: #C4A882">
+          <p class="text-sm font-bold mb-1" style="color: #2C1810; font-family: 'Playfair Display', serif">Setup Checklist</p>
+          <p class="text-[11px] mb-2" style="color: #9B7B5A">{{ incompleteSetupCount }} item(s) need a recipe.</p>
+          <div class="flex flex-col gap-1">
+            @for (entry of setupChecklist.slice(0, 3); track entry.id) {
+              <button type="button" (click)="manageRecipe(entry.id)" class="text-left text-xs px-2 py-1.5 rounded truncate hover:bg-amber-50" style="color: #7A3B1E; border: 1px solid #E8D5B0">
                 ○ {{ entry.name }}
               </button>
             }
           </div>
+          @if (setupChecklist.length > 3) {
+            <p class="text-[10px] mt-2 text-center" style="color: #9B7B5A">+ {{ setupChecklist.length - 3 }} more...</p>
+          }
         </div>
-      </section>
-    }
+      }
 
-    <!-- Category summary strip -->
-    <div class="flex gap-2 mb-5 flex-wrap">
-      <button (click)="filterCat = 'All'"
-        class="px-3 py-1.5 text-xs font-bold rounded border transition-all"
-        style="font-family: Lato"
-        [style.background]="filterCat === 'All' ? '#7A3B1E' : 'transparent'"
-        [style.border-color]="filterCat === 'All' ? '#7A3B1E' : '#C4A882'"
-        [style.color]="filterCat === 'All' ? '#FFF8EE' : '#9B7B5A'">
-        All <span class="font-mono">{{ items.length }}</span>
+
+      <!-- Categories -->
+<div class="flex flex-col">
+  <p class="text-[10px] font-bold uppercase tracking-wider ml-1 mb-2" style="color: #9B7B5A">Categories</p>
+
+  <div class="rounded border overflow-hidden divide-y" style="border-color: #E8D5B0; background: #FFF8EE">
+    <!-- All -->
+    <button type="button" (click)="filterCat = 'All'"
+      class="w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-amber-50"
+      [style.background]="filterCat === 'All' ? '#F4ECD8' : 'transparent'"
+      [style.border-left]="filterCat === 'All' ? '4px solid #7A3B1E' : '4px solid transparent'">
+      <span class="shrink-0 rounded-full flex items-center justify-center text-lg"
+        style="width: 44px; height: 44px; background: #F4ECD8; border: 1px solid #C4A882">🍽</span>
+      <span class="flex-1 text-sm truncate" style="color: #2C1810; font-family: Lato"
+        [style.font-weight]="filterCat === 'All' ? 700 : 400">All Categories</span>
+      <span class="font-mono text-xs" style="color: #9B7B5A">{{ items.length }}</span>
+    </button>
+
+    @for (cat of categoryTiles(); track cat.name) {
+      <button type="button" (click)="filterCat = cat.name"
+        class="w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-amber-50"
+        [style.background]="filterCat === cat.name ? '#F4ECD8' : 'transparent'"
+        [style.border-left]="filterCat === cat.name ? '4px solid #7A3B1E' : '4px solid transparent'">
+        <span class="shrink-0 rounded-full overflow-hidden flex items-center justify-center"
+          style="width: 44px; height: 44px; background: #F4ECD8; border: 1px solid #C4A882">
+          @if (cat.image) {
+            <img [src]="cat.image" [alt]="cat.name" class="w-full h-full object-cover" />
+          } @else {
+            <span class="text-base">🍽</span>
+          }
+        </span>
+        <span class="flex-1 text-sm truncate" style="color: #2C1810; font-family: Lato"
+          [style.font-weight]="filterCat === cat.name ? 700 : 400">{{ cat.name }}</span>
+        <span class="font-mono text-xs" style="color: #9B7B5A">{{ count(cat.name) }}</span>
       </button>
-      @for (c of categories; track c) {
-        <button (click)="filterCat = c"
-          class="px-3 py-1.5 text-xs font-bold rounded border transition-all"
-          style="font-family: Lato"
-          [style.background]="filterCat === c ? catColor(c) : 'transparent'"
-          [style.border-color]="filterCat === c ? catColor(c) : '#C4A882'"
-          [style.color]="filterCat === c ? '#FFF8EE' : '#9B7B5A'">
-          {{ c }} <span class="font-mono">{{ count(c) }}</span>
-        </button>
-      }
-      <input class="ml-auto text-sm px-3 py-1.5 rounded border outline-none"
-        style="border-color: #C4A882; background: #FFF8EE; color: #2C1810; font-family: Lato"
-        placeholder="Search items..."
-        [(ngModel)]="search" />
-    </div>
-
-    <!-- Quick filters -->
-    <div class="flex gap-2 mb-5 flex-wrap items-center">
-      @for (q of [
-        { key: 'all', label: 'Show all', n: items.length },
-        { key: 'unavailable', label: 'Unavailable', n: unavailableCount },
-        { key: 'norecipe', label: 'No recipe', n: noRecipeCount },
-        { key: 'low', label: 'Low stock', n: lowStockCount }
-      ]; track q.key) {
-        <button type="button" (click)="quickFilter = $any(q.key)"
-          class="px-3 py-1 text-xs font-bold rounded-full border"
-          style="font-family: Lato"
-          [style.background]="quickFilter === q.key ? '#2C1810' : 'transparent'"
-          [style.border-color]="quickFilter === q.key ? '#2C1810' : '#C4A882'"
-          [style.color]="quickFilter === q.key ? '#FFF8EE' : '#9B7B5A'">
-          {{ q.label }} <span class="font-mono">{{ q.n }}</span>
-        </button>
-      }
-      @if (outOfStockAvailable.length > 0) {
-        <button type="button" (click)="markOutOfStockUnavailable()"
-          class="ml-auto px-3 py-1 text-xs font-bold rounded border"
-          style="border-color: #C0392B; color: #C0392B; background: #C0392B10; font-family: Lato">
-          {{ outOfStockAvailable.length }} out-of-stock item{{ outOfStockAvailable.length === 1 ? '' : 's' }} still available · Mark unavailable
-        </button>
-      }
-    </div>
-
-    <!-- Item grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      @for (item of visible; track item.id) {
-        <div class="rounded border overflow-hidden" style="background: #FFF8EE; border-color: #C4A882">
-          <div class="relative">
-            <img [src]="item.image" [alt]="item.name" class="w-full h-36 object-cover" />
-            @if (!item.available) {
-              <div class="absolute inset-0 flex items-center justify-center" style="background: rgba(44,24,16,0.65)">
-                <span class="text-xs font-bold px-3 py-1 rounded"
-                  style="background: #C0392B; color: #FFF8EE; font-family: Lato; letter-spacing: 0.08em">UNAVAILABLE</span>
-              </div>
-            }
-            <div class="absolute top-2 left-2 flex gap-1">
-              <span class="text-xs px-2 py-0.5 rounded-full font-bold"
-                style="color: #FFF8EE; font-family: Lato; font-size: 0.65rem"
-                [style.background]="catColor(item.category) + 'dd'">
-                {{ item.category }}
-              </span>
-              @if (item.popular) {
-                <span class="text-xs px-2 py-0.5 rounded-full font-bold"
-                  style="background: #D4A843dd; color: #2C1810; font-family: Lato; font-size: 0.65rem">
-                  ★ Popular
-                </span>
-              }
-            </div>
-          </div>
-          <div class="px-4 py-3">
-            <div class="flex items-start justify-between gap-2 mb-1">
-              <p class="font-bold text-sm leading-tight" style="font-family: 'Playfair Display', serif; color: #2C1810">{{ item.name }}</p>
-              <p class="font-bold text-sm flex-shrink-0" style="font-family: 'Playfair Display', serif; color: #7A3B1E">₱{{ item.price }}</p>
-            </div>
-            <p class="text-xs line-clamp-2 mb-3" style="color: #9B7B5A; font-family: Lato">{{ item.description }}</p>
-            @if (item.modifiers.length > 0) {
-              <p class="text-xs mb-2" style="color: #C4A882">
-                {{ item.modifiers.length }} modifier group{{ item.modifiers.length > 1 ? 's' : '' }}
-              </p>
-            }
-            @let stockStatus = recipeStockStatus(item.id);
-            @let servings = servingsLeft(item.id);
-            <div class="flex items-center justify-between gap-2 mb-3 text-xs">
-              @if (stockStatus === 'unmapped') {
-                <span style="color: #9B7B5A">Recipe not linked</span>
-              } @else if (servings === 0) {
-                <span style="color: #C0392B">Out of stock · 0 servings</span>
-              } @else if (stockStatus === 'critical') {
-                <span style="color: #C0392B">Critical stock · ~{{ servings }} servings</span>
-              } @else if (stockStatus === 'low') {
-                <span style="color: #A66A00">Low stock · ~{{ servings }} servings</span>
-              } @else {
-                <span style="color: #4A7C59">Stock good · ~{{ servings }} servings</span>
-              }
-              <button type="button" (click)="manageRecipe(item.id)" class="font-bold underline" style="color: #7A3B1E">Manage recipe</button>
-            </div>
-            <div class="flex gap-2">
-              <button (click)="openEdit(item)"
-                class="flex-1 text-xs py-1.5 rounded border font-bold transition-all"
-                style="border-color: #7A3B1E; color: #7A3B1E; font-family: Lato">
-                Edit
-              </button>
-              <button (click)="toggleAvailable(item.id)"
-                class="flex-1 text-xs py-1.5 rounded border font-bold transition-all"
-                style="font-family: Lato"
-                [style.border-color]="item.available ? '#4A7C59' : '#C4A882'"
-                [style.color]="item.available ? '#4A7C59' : '#9B7B5A'">
-                {{ item.available ? 'Available' : 'Unavailable' }}
-              </button>
-              <button (click)="confirmDelete = item.id"
-                class="text-xs px-2.5 py-1.5 rounded border"
-                style="border-color: #C0392B40; color: #C0392B; background: #C0392B10">
-                ×
-              </button>
-            </div>
-          </div>
-        </div>
-      }
-    </div>
-
-    @if (visible.length === 0) {
-      <p class="text-center py-12 italic" style="color: #C4A882; font-family: 'IM Fell English', serif">
-        No items match the current filter.
-      </p>
     }
   </div>
+</div>
 
-  <!-- Make available warning -->
+      <!-- Out of stock alert -->
+      @if (outOfStockAvailable.length > 0) {
+        <button type="button" (click)="markOutOfStockUnavailable()"
+          class="mt-2 w-full text-left px-3 py-2 text-xs font-bold rounded border shrink-0"
+          style="border-color: #C0392B; color: #C0392B; background: #C0392B10">
+          ⚠️ {{ outOfStockAvailable.length }} items out of stock but still available. Mark unavailable?
+        </button>
+      }
+    </aside>
+
+    <!-- RIGHT: Item Grid (Scrollable) -->
+    <main class="flex-1 min-w-0 h-full overflow-y-auto custom-scrollbar p-5 bg-[#F4ECD8]">
+      <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
+        @for (item of visible; track item.id) {
+          <div class="rounded-lg border overflow-hidden flex flex-col transition-all hover:shadow-md" style="background: #FFF8EE; border-color: #C4A882">
+            
+            <!-- Image Header -->
+            <div class="relative w-full" style="aspect-ratio: 4 / 3; background: #F4ECD8">
+              <img [src]="item.image" [alt]="item.name" class="absolute inset-0 w-full h-full object-cover" [style.filter]="item.available ? 'none' : 'grayscale(60%)'" />
+              
+              <!-- Badges -->
+              <div class="absolute top-2 left-2 flex flex-col gap-1 items-start">
+                <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded shadow-sm"
+                  style="color: #FFF8EE; font-family: Lato"
+                  [style.background]="catColor(item.category)">
+                  {{ item.category }}
+                </span>
+                @if (item.popular) {
+                  <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded shadow-sm"
+                    style="background: #D4A843; color: #2C1810; font-family: Lato">
+                    ★ Popular
+                  </span>
+                }
+              </div>
+
+              @if (!item.available) {
+                <div class="absolute inset-0 flex items-center justify-center" style="background: rgba(44,24,16,0.6)">
+                  <span class="text-xs font-bold px-3 py-1 rounded uppercase tracking-wider" style="background: #C0392B; color: #FFF8EE; font-family: Lato">
+                    Unavailable
+                  </span>
+                </div>
+              }
+            </div>
+
+            <!-- Content -->
+            <div class="flex flex-col flex-1 p-3">
+              <div class="flex items-start justify-between gap-2 mb-1">
+                <p class="font-bold text-sm leading-tight" style="font-family: 'Playfair Display', serif; color: #2C1810">{{ item.name }}</p>
+                <p class="font-bold text-sm flex-shrink-0" style="font-family: 'Playfair Display', serif; color: #7A3B1E">₱{{ item.price }}</p>
+              </div>
+              <p class="text-[11px] line-clamp-2 mb-3" style="color: #9B7B5A; font-family: Lato">{{ item.description }}</p>
+              
+              <!-- Stock status -->
+              @let stockStatus = recipeStockStatus(item.id);
+              @let servings = servingsLeft(item.id);
+              <div class="flex items-center justify-between gap-2 mb-3 mt-auto text-[11px]">
+                @if (stockStatus === 'unmapped') {
+                  <span style="color: #9B7B5A">Recipe not linked</span>
+                } @else if (servings === 0) {
+                  <span class="font-bold" style="color: #C0392B">Out of stock · 0 servings</span>
+                } @else if (stockStatus === 'critical') {
+                  <span class="font-bold" style="color: #C0392B">Critical stock · ~{{ servings }} servings</span>
+                } @else if (stockStatus === 'low') {
+                  <span class="font-bold" style="color: #A66A00">Low stock · ~{{ servings }} servings</span>
+                } @else {
+                  <span class="font-bold" style="color: #4A7C59">Stock good · ~{{ servings }} servings</span>
+                }
+                <button type="button" (click)="manageRecipe(item.id)" class="font-bold underline flex-shrink-0 hover:text-[#5C2E0A]" style="color: #7A3B1E">Recipe</button>
+              </div>
+
+              <!-- Action Buttons -->
+              <div class="flex gap-1.5">
+                <button (click)="openEdit(item)" class="flex-1 text-xs py-1.5 rounded border font-bold transition-colors hover:bg-amber-50" style="border-color: #7A3B1E; color: #7A3B1E; font-family: Lato">
+                  Edit
+                </button>
+                <button (click)="toggleAvailable(item.id)" class="flex-1 text-xs py-1.5 rounded border font-bold transition-colors hover:bg-amber-50" style="font-family: Lato"
+                  [style.border-color]="item.available ? '#4A7C59' : '#C4A882'"
+                  [style.color]="item.available ? '#4A7C59' : '#9B7B5A'">
+                  {{ item.available ? 'Available' : 'Unavailable' }}
+                </button>
+                <button (click)="confirmDelete = item.id" class="text-xs px-2.5 py-1.5 rounded border transition-colors hover:bg-red-50" style="border-color: #C0392B40; color: #C0392B; background: #C0392B10">
+                  ×
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+
+      @if (visible.length === 0) {
+        <div class="flex flex-col items-center justify-center py-20 text-center rounded border border-dashed" style="border-color: #C4A882; background: #FFF8EE">
+          <p class="text-4xl mb-3">🍽</p>
+          <p class="text-sm font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">No items found</p>
+          <p class="text-xs mt-1" style="color: #9B7B5A">Try adjusting your search or filters.</p>
+          <button (click)="filterCat = 'All'; search = ''; quickFilter = 'all'" class="mt-3 text-xs font-bold underline" style="color: #7A3B1E">Clear all filters</button>
+        </div>
+      }
+    </main>
+  </div>
+
+  <!-- Modals... (Keep your existing modals from the previous code here) -->
   @if (availWarning) {
-    <div class="fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(44,24,16,0.6)">
-      <div class="rounded-lg px-6 py-6 max-w-xs w-full mx-4 shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
-        <p class="font-bold text-center mb-2" style="font-family: 'Playfair Display', serif; color: #2C1810">Make Available?</p>
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(44,24,16,0.6); backdrop-filter: blur(2px)">
+      <div class="rounded-lg p-6 max-w-sm w-full shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
+        <p class="font-bold text-center mb-2 text-lg" style="font-family: 'Playfair Display', serif; color: #2C1810">Make Available?</p>
         <p class="text-xs text-center mb-5" style="color: #9B7B5A">{{ availWarning.message }} Make it available anyway?</p>
         <div class="flex gap-3">
-          <button (click)="confirmAvailability()"
-            class="flex-1 py-2 text-sm font-bold rounded"
-            style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
-            Make Available
-          </button>
-          <button (click)="availWarning = null"
-            class="flex-1 py-2 text-sm rounded border"
-            style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">
-            Cancel
-          </button>
+          <button (click)="confirmAvailability()" class="flex-1 py-2 text-sm font-bold rounded shadow-sm hover:opacity-90" style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">Make Available</button>
+          <button (click)="availWarning = null" class="flex-1 py-2 text-sm rounded border transition-colors hover:bg-white" style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">Cancel</button>
         </div>
       </div>
     </div>
   }
 
-  <!-- Cannot delete (has order history) -->
   @if (deleteBlocked) {
-    <div class="fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(44,24,16,0.6)">
-      <div class="rounded-lg px-6 py-6 max-w-xs w-full mx-4 shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
-        <p class="font-bold text-center mb-2" style="font-family: 'Playfair Display', serif; color: #2C1810">Cannot Delete Item</p>
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(44,24,16,0.6); backdrop-filter: blur(2px)">
+      <div class="rounded-lg p-6 max-w-sm w-full shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
+        <p class="font-bold text-center mb-2 text-lg" style="font-family: 'Playfair Display', serif; color: #2C1810">Cannot Delete Item</p>
         <p class="text-xs text-center mb-5" style="color: #9B7B5A">This item already has order history, so it cannot be deleted. You can mark it Unavailable instead.</p>
         <div class="flex gap-3">
-          <button (click)="markUnavailableInstead()"
-            class="flex-1 py-2 text-sm font-bold rounded"
-            style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
-            Mark Unavailable
-          </button>
-          <button (click)="deleteBlocked = null"
-            class="flex-1 py-2 text-sm rounded border"
-            style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">
-            Close
-          </button>
+          <button (click)="markUnavailableInstead()" class="flex-1 py-2 text-sm font-bold rounded shadow-sm hover:opacity-90" style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">Mark Unavailable</button>
+          <button (click)="deleteBlocked = null" class="flex-1 py-2 text-sm rounded border transition-colors hover:bg-white" style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">Close</button>
         </div>
       </div>
     </div>
   }
 
-  <!-- Notice (replaces alert) -->
   @if (notice) {
-    <div class="fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(44,24,16,0.6)">
-      <div class="rounded-lg px-6 py-6 max-w-xs w-full mx-4 shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(44,24,16,0.6); backdrop-filter: blur(2px)">
+      <div class="rounded-lg p-6 max-w-sm w-full shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
         <p class="text-sm text-center mb-5" style="color: #2C1810">{{ notice }}</p>
-        <button (click)="notice = null"
-          class="w-full py-2 text-sm font-bold rounded"
-          style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
-          OK
-        </button>
+        <button (click)="notice = null" class="w-full py-2 text-sm font-bold rounded shadow-sm hover:opacity-90" style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">OK</button>
       </div>
     </div>
   }
 
-  <!-- Delete confirm -->
   @if (confirmDelete) {
-    <div class="fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(44,24,16,0.6)">
-      <div class="rounded-lg px-6 py-6 max-w-xs w-full mx-4 shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
-        <p class="font-bold text-center mb-2" style="font-family: 'Playfair Display', serif; color: #2C1810">Delete Menu Item?</p>
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(44,24,16,0.6); backdrop-filter: blur(2px)">
+      <div class="rounded-lg p-6 max-w-sm w-full shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
+        <p class="font-bold text-center mb-2 text-lg" style="font-family: 'Playfair Display', serif; color: #2C1810">Delete Menu Item?</p>
         <p class="text-xs text-center mb-5" style="color: #9B7B5A">This action is permanent and will be logged in the audit trail.</p>
         <div class="flex gap-3">
-          <button (click)="handleDelete(confirmDelete)"
-            class="flex-1 py-2 text-sm font-bold rounded"
-            style="background: #C0392B; color: #FFF8EE; font-family: Lato">
-            Delete
-          </button>
-          <button (click)="confirmDelete = null"
-            class="flex-1 py-2 text-sm rounded border"
-            style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">
-            Cancel
-          </button>
+          <button (click)="handleDelete(confirmDelete)" class="flex-1 py-2 text-sm font-bold rounded shadow-sm hover:opacity-90" style="background: #C0392B; color: #FFF8EE; font-family: Lato">Delete</button>
+          <button (click)="confirmDelete = null" class="flex-1 py-2 text-sm rounded border transition-colors hover:bg-white" style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">Cancel</button>
         </div>
       </div>
     </div>
@@ -253,52 +246,60 @@
 
   <!-- Edit / New slide-over -->
   @if (showForm) {
-    <div class="fixed inset-0 z-50 flex justify-end" style="background: rgba(44,24,16,0.5)" (click)="closeOnBackdrop($event)">
-      <div class="w-full max-w-lg h-full overflow-y-auto shadow-2xl" style="background: #FFF8EE; border-left: 1px solid #C4A882">
+    <div class="fixed inset-0 z-50 flex justify-end" style="background: rgba(44,24,16,0.5); backdrop-filter: blur(2px)" (click)="closeOnBackdrop($event)">
+      <div class="w-full max-w-lg h-full overflow-y-auto shadow-2xl flex flex-col custom-scrollbar" style="background: #FFF8EE; border-left: 1px solid #C4A882">
+        
         <div class="px-6 py-5 border-b flex items-center justify-between sticky top-0 z-10" style="border-color: #E8D5B0; background: #F4ECD8">
           <h3 class="text-lg font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">
             {{ isNew ? 'New Menu Item' : 'Edit Menu Item' }}
           </h3>
-          <button (click)="showForm = false" style="color: #9B7B5A; font-size: 20px">×</button>
+          <button (click)="showForm = false" class="text-2xl leading-none hover:opacity-70" style="color: #9B7B5A">×</button>
         </div>
-        <div class="px-6 py-5 space-y-5">
-          <!-- Image preview -->
+
+        <div class="px-6 py-5 flex-1 space-y-5">
+          
           @if (form.image) {
-            <img [src]="form.image" alt="" class="w-full h-40 object-cover rounded border" style="border-color: #E8D5B0" />
+            <img [src]="form.image" alt="" class="w-full h-40 object-cover rounded border shadow-sm" style="border-color: #E8D5B0" />
           }
 
-          <!-- Fields -->
           <div>
             <label class="text-xs font-bold tracking-widest uppercase block mb-1" style="color: #9B7B5A">Item Name</label>
-            <input type="text" class="w-full text-sm px-3 py-2 rounded border outline-none"
+            <input type="text" class="w-full text-sm px-3 py-2 rounded border outline-none focus:ring-1"
               style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
               [(ngModel)]="form.name" />
             @if (nameError) {
-              <p class="text-xs mt-1" style="color: #C0392B" role="alert">{{ nameError }}</p>
+              <p class="text-xs mt-1 font-bold" style="color: #C0392B" role="alert">{{ nameError }}</p>
             }
           </div>
+
           <div>
-            <label class="text-xs font-bold tracking-widest uppercase block mb-1" style="color: #9B7B5A">Image URL</label>
-            <input type="text" class="w-full text-sm px-3 py-2 rounded border outline-none"
-              style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
-              [(ngModel)]="form.image" />
-            @if (imageUrlError) {
-              <p class="text-xs mt-1" style="color: #C0392B" role="alert">{{ imageUrlError }}</p>
-            }
-          </div>
+  <label class="text-xs font-bold tracking-widest uppercase block mb-1" style="color: #9B7B5A">Photo</label>
+  <label class="flex items-center justify-center gap-2 w-full text-sm px-3 py-3 rounded border border-dashed cursor-pointer hover:bg-amber-50 transition-colors"
+    style="border-color: #C4A882; background: #F4ECD8; color: #7A3B1E; font-family: Lato">
+    <input type="file" accept="image/*" class="hidden" (change)="onImagePicked($event)" />
+    {{ uploading ? 'Uploading...' : form.image ? '📷 Change photo' : '📷 Choose photo from device' }}
+  </label>
+  @if (uploadError) {
+    <p class="text-xs mt-1 font-bold" style="color: #C0392B" role="alert">{{ uploadError }}</p>
+  }
+  @if (imageUrlError) {
+    <p class="text-xs mt-1 font-bold" style="color: #C0392B" role="alert">{{ imageUrlError }}</p>
+  }
+</div>
+
           <div>
             <label class="text-xs font-bold tracking-widest uppercase block mb-1" style="color: #9B7B5A">Price (₱)</label>
-            <input type="number" class="w-full text-sm px-3 py-2 rounded border outline-none"
+            <input type="number" class="w-full text-sm px-3 py-2 rounded border outline-none focus:ring-1"
               style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
               [(ngModel)]="form.price" />
             @if (priceError) {
-              <p class="text-xs mt-1" style="color: #C0392B" role="alert">{{ priceError }}</p>
+              <p class="text-xs mt-1 font-bold" style="color: #C0392B" role="alert">{{ priceError }}</p>
             }
           </div>
 
           <div>
             <label class="text-xs font-bold tracking-widest uppercase block mb-1" style="color: #9B7B5A">Description</label>
-            <textarea rows="3" class="w-full text-sm px-3 py-2 rounded border outline-none resize-none"
+            <textarea rows="3" class="w-full text-sm px-3 py-2 rounded border outline-none resize-none focus:ring-1"
               style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
               [(ngModel)]="form.description"></textarea>
           </div>
@@ -312,56 +313,53 @@
             </select>
           </div>
 
-          <div class="flex gap-4">
+          <div class="flex gap-6 bg-[#F4ECD8] p-3 rounded border" style="border-color: #E8D5B0">
             <label class="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" [(ngModel)]="form.available" />
-              <span class="text-xs font-bold" style="color: #9B7B5A; font-family: Lato">Available on Menu</span>
+              <input type="checkbox" [(ngModel)]="form.available" class="w-4 h-4 accent-[#7A3B1E]" />
+              <span class="text-xs font-bold" style="color: #6B4C35; font-family: Lato">Available on Menu</span>
             </label>
             <label class="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" [(ngModel)]="form.popular" />
-              <span class="text-xs font-bold" style="color: #9B7B5A; font-family: Lato">Mark as Popular ★</span>
+              <input type="checkbox" [(ngModel)]="form.popular" class="w-4 h-4 accent-[#7A3B1E]" />
+              <span class="text-xs font-bold" style="color: #6B4C35; font-family: Lato">Popular ★</span>
             </label>
           </div>
 
           @if (isNew) {
             <section class="border-t pt-4" style="border-color: #E8D5B0">
-              <label class="flex items-center gap-2 text-xs font-bold" style="color: #7A3B1E">
-                <input type="checkbox" [(ngModel)]="setupNewRecipe" />
-                Add recipe ingredients
+              <label class="flex items-center gap-2 text-xs font-bold cursor-pointer" style="color: #7A3B1E">
+                <input type="checkbox" [(ngModel)]="setupNewRecipe" class="w-4 h-4 accent-[#7A3B1E]" />
+                Add recipe ingredients now
               </label>
+              
               @if (setupNewRecipe) {
-                <p class="text-xs mt-2 mb-3" style="color: #9B7B5A">Define ingredient quantities for one serving. You can also finish this later in Recipe Mapping.</p>
-                @for (line of recipeDraft; track $index; let idx = $index) {
-                  <div class="flex gap-2 mb-2">
-                    <select class="flex-1 text-xs px-2 py-2 rounded border" [(ngModel)]="line.ingredientId"
-                      style="border-color: #C4A882; background: #F4ECD8; color: #2C1810">
-                      @for (ingredient of ingredients; track ingredient.id) {
-                        <option [value]="ingredient.id">{{ ingredient.name }} ({{ ingredient.uom }})</option>
-                      }
-                    </select>
-                    <input type="number" min="0" step="0.001" placeholder="Qty / serving"
-                      class="w-28 text-xs px-2 py-2 rounded border" [(ngModel)]="line.qtyPerServing"
-                      style="border-color: #C4A882; background: #F4ECD8; color: #2C1810" />
-                    <button type="button" (click)="removeRecipeIngredient(idx)" class="px-2" style="color: #C0392B">×</button>
-                  </div>
-                }
-                <button type="button" (click)="addRecipeIngredient()" class="text-xs font-bold" style="color: #7A3B1E">+ Add ingredient</button>
+                <p class="text-[11px] mt-2 mb-3" style="color: #9B7B5A">Define ingredient quantities for one serving. You can also finish this later in Recipe Mapping.</p>
+                <div class="space-y-2">
+                  @for (line of recipeDraft; track $index; let idx = $index) {
+                    <div class="flex gap-2">
+                      <select class="flex-1 text-xs px-2 py-2 rounded border outline-none" [(ngModel)]="line.ingredientId"
+                        style="border-color: #C4A882; background: #FFF8EE; color: #2C1810">
+                        @for (ingredient of ingredients; track ingredient.id) {
+                          <option [value]="ingredient.id">{{ ingredient.name }} ({{ ingredient.uom }})</option>
+                        }
+                      </select>
+                      <input type="number" min="0" step="0.001" placeholder="Qty"
+                        class="w-20 text-xs px-2 py-2 rounded border outline-none" [(ngModel)]="line.qtyPerServing"
+                        style="border-color: #C4A882; background: #FFF8EE; color: #2C1810" />
+                      <button type="button" (click)="removeRecipeIngredient(idx)" class="px-2 text-lg hover:text-red-700" style="color: #C0392B">×</button>
+                    </div>
+                  }
+                </div>
+                <button type="button" (click)="addRecipeIngredient()" class="text-xs font-bold mt-2 hover:underline" style="color: #7A3B1E">+ Add ingredient</button>
               }
             </section>
           }
+        </div>
 
-          <div class="flex gap-3 pt-2">
-            <button (click)="handleSave()"
-              class="flex-1 py-2.5 text-sm font-bold rounded hover:opacity-90 transition-all"
-              style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
-              {{ isNew ? 'Add to Menu' : 'Save Changes' }}
-            </button>
-            <button (click)="showForm = false"
-              class="flex-1 py-2.5 text-sm rounded border"
-              style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">
-              Cancel
-            </button>
-          </div>
+        <div class="px-6 py-4 border-t flex gap-3 sticky bottom-0" style="border-color: #E8D5B0; background: #F4ECD8">
+          <button (click)="showForm = false" class="flex-1 py-2.5 text-sm rounded border transition-colors hover:bg-white" style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">Cancel</button>
+          <button (click)="handleSave()" class="flex-[2] py-2.5 text-sm font-bold rounded shadow-sm hover:opacity-90 transition-all" style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
+            {{ isNew ? 'Add to Menu' : 'Save Changes' }}
+          </button>
         </div>
       </div>
     </div>

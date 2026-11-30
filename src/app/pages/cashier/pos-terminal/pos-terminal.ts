@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, effect } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CashierLayout } from '../../../components/cashier-layout/cashier-layout';
 import { OrderTypeModal } from '../../../components/order-type-modal/order-type-modal';
@@ -25,7 +25,6 @@ export class PosTerminal {
   private supabase = inject(SupabaseService).client; 
 
   categories = this.menu.categories;
-  categoryEmoji = this.menu.categoryEmojis;
 
   orderType = signal<OrderType | null>(null);
   tableLabel = signal('');
@@ -42,7 +41,6 @@ export class PosTerminal {
   saveError = signal<string | null>(null);
 
   constructor() {
-    // 1. Check if we are adding to an existing order
     this.route.queryParamMap.subscribe(params => {
       const addToOrder = params.get('addToOrder');
       if (addToOrder) {
@@ -50,24 +48,40 @@ export class PosTerminal {
         this.loadExistingOrder(addToOrder);
       }
     });
-
-    // 2. Automatically select the first category
-    effect(() => {
-      const cats = this.categories();
-      if (cats.length > 0 && !this.activeCategory()) {
-        this.activeCategory.set(cats[0]);
-      }
-    });
   }
 
+  categoryTiles = computed(() => {
+    const items = this.menu.items();
+    const byCat = new Map<string, MenuItem[]>();
+    
+    for (const i of items) {
+      if (!byCat.has(i.category)) byCat.set(i.category, []);
+      byCat.get(i.category)!.push(i);
+    }
+    
+    const known = this.categories().filter(c => byCat.has(c));
+    const extra = [...byCat.keys()].filter(c => !this.categories().includes(c));
+    
+    return [...known, ...extra].map(name => {
+      const list = byCat.get(name)!;
+      const best = list.find(i => i.popular && i.available) ?? list.find(i => i.popular);
+      const pick = (best && best.image ? best : undefined) ??
+                   list.find(i => i.available && i.image) ??
+                   list.find(i => i.image);
+      
+      return {
+        name: name as Category,
+        image: pick?.image ?? ''
+      };
+    });
+  });
+
   private async loadExistingOrder(billId: string) {
-    // 1. Wait for the menu to load first
     if (this.menu.items().length === 0) {
       setTimeout(() => this.loadExistingOrder(billId), 300);
       return;
     }
 
-    // 2. Fetch the bill DIRECTLY from Supabase
     const { data, error } = await this.supabase
       .from('orders')
       .select(`
@@ -83,14 +97,18 @@ export class PosTerminal {
       return;
     }
 
-    // 3. Find the table label (using CashierStore tables)
     const table = this.store.tables().find(t => t.id === data.table_id);
     
     this.editingBillId.set(billId);
     this.orderType.set(data.order_type === 'dine-in' ? 'dine-in' : 'take-out');
-    this.tableLabel.set(table ? table.number : `Table ${data.table_id}`);
     
-    // 4. Map items to the cart
+    // If loading a take-out order, reconstruct the label. Otherwise use the table number.
+    if (data.order_type === 'take-out') {
+       this.tableLabel.set(`Take-Out #${data.table_id}`);
+    } else {
+       this.tableLabel.set(table ? table.number : `Table ${data.table_id}`);
+    }
+    
     const cartLines: CartLine[] = (data.order_item || []).map((i: any) => {
       const menuItem = this.menu.items().find(m => String(m.id) === String(i.menu_id));
       return {
@@ -112,10 +130,12 @@ export class PosTerminal {
 
   filteredItems = computed(() => {
     const active = this.activeCategory();
+    const q = this.search().trim().toLowerCase();
+    
     return this.menu.items().filter(m => {
       const matchCat = !active || m.category === active;
-      const matchSearch = !this.search() || m.name.toLowerCase().includes(this.search().toLowerCase());
-      return matchCat && matchSearch && m.available;
+      const matchSearch = !q || m.name.toLowerCase().includes(q);
+      return matchCat && matchSearch;
     });
   });
 
@@ -125,7 +145,14 @@ export class PosTerminal {
 
   handleOrderTypeSelect(e: { type: OrderType; label: string }) {
     this.orderType.set(e.type);
-    this.tableLabel.set(e.label);
+    
+    // Generate a random 3-digit number for take-out
+    if (e.type === 'take-out') {
+      const orderNum = Math.floor(Math.random() * 900) + 100;
+      this.tableLabel.set(`Take-Out #${orderNum}`);
+    } else {
+      this.tableLabel.set(e.label);
+    }
   }
 
   handleOrderTypeClose() {
@@ -143,6 +170,11 @@ export class PosTerminal {
     this.search.set('');
   }
 
+  goHome() {
+    this.activeCategory.set(null);
+    this.search.set('');
+  }
+
   onSearch(e: Event) {
     this.search.set((e.target as HTMLInputElement).value);
   }
@@ -152,6 +184,7 @@ export class PosTerminal {
   }
 
   addItem(item: MenuItem) {
+    if (!item.available) return;
     this.cart.update(prev => {
       const ex = prev.find(c => c.item.id === item.id);
       return ex

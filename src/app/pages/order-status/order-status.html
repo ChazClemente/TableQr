@@ -125,6 +125,10 @@
       {{ o.status === 'served' ? 'Your order has been served. Enjoy your meal!' : 'Our kitchen is working on your order. Sit back and relax.' }}
     </p>
   </div>
+  } @else if (restoring()) {
+  <div class="max-w-lg mx-auto px-4 py-16 text-center">
+    <p class="text-sm italic" style="color:#9B7B5A">Loading your order…</p>
+  </div>
 } @else {
   <div class="max-w-lg mx-auto px-4 py-16 text-center">
     <span class="text-5xl block mb-4">📋</span>

@@ -10,10 +10,14 @@ import { OrnateLeaf } from '../../components/ornate-leaf/ornate-leaf';
   imports: [RouterOutlet, RouterLink, RouterLinkActive, OrnateLeaf],
   templateUrl: './customer-layout.html',
 })
+
 export class CustomerLayout {
   private route = inject(ActivatedRoute);
   cart = inject(CartService);
-
+constructor() {
+  const id = this.route.snapshot.paramMap.get('tableId');
+  if (id) this.cart.restore(id);
+}
   tableId = toSignal(this.route.paramMap.pipe(map(p => p.get('tableId'))), { initialValue: null });
 
   tabs = computed(() => {
@@ -25,4 +29,5 @@ export class CustomerLayout {
       { label: 'Pay', icon: '💳', link: [...base, 'payment'] },
     ];
   });
+  
 }

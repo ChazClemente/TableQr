@@ -31,6 +31,7 @@ export class OrderStatus {
   tableId = toSignal(this.route.paramMap.pipe(map(p => p.get('tableId'))), { initialValue: null });
 
   order = this.cart.order;
+  restoring = this.cart.restoring;
     private pay = inject(PaymentService);
   private billTimer: ReturnType<typeof setInterval> | null = null;
 

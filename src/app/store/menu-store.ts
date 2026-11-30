@@ -84,7 +84,7 @@ export class MenuStore {
       menu_category: item.category,
       image_url: item.image || null,
       popular: item.popular ?? false,
-      stock_status: item.available ? 'in_stock' : 'out_of_stock',
+      stock_status: item.available ? 'available' : 'out_of_stock',
     };
 
     const { data, error } = isNew
@@ -107,7 +107,7 @@ export class MenuStore {
     if (!item) return;
     const { error } = await this.sb
       .from('menu')
-      .update({ stock_status: item.available ? 'out_of_stock' : 'in_stock' })
+      .update({ stock_status: item.available ? 'out_of_stock' : 'available' })
       .eq('menu_id', id);
     if (error) { console.error('Toggle error:', error); throw error; }
     await this.load();
@@ -115,7 +115,7 @@ export class MenuStore {
   async setAvailable(id: string, available: boolean) {
     const { error } = await this.sb
       .from('menu')
-      .update({ stock_status: available ? 'in_stock' : 'out_of_stock' })
+      .update({ stock_status: available ? 'available' : 'out_of_stock' })
       .eq('menu_id', id);
     if (error) throw error;
     this.items.update(list => list.map(item => item.id === id ? { ...item, available } : item));

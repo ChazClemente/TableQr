@@ -50,8 +50,15 @@
               >
                 {{ sc.label }}
               </span>
-              @if (po.status !== 'Received') {
+              <button class="btn-ghost" type="button" (click)="exportPDF(po.id)">Export PDF</button>
+              @if (po.status === 'Draft') {
+                <button class="btn-receive" (click)="markSent(po.id)">Send to Supplier</button>
+              }
+              @if (po.status === 'Sent' || po.status === 'Partial') {
                 <button class="btn-receive" (click)="openReceive(po.id)">Receive</button>
+              }
+              @if (po.status === 'Draft' || po.status === 'Sent') {
+                <button class="btn-danger" type="button" (click)="cancelPO(po.id)">Cancel</button>
               }
             </div>
           </div>
@@ -79,6 +86,8 @@
             <div class="po-foot">
               <span class="muted">
                 Expected: {{ po.expectedAt | date: 'MMM d, y' }}
+                ({{ po.expectedConfirmed ? 'confirmed by supplier' : 'estimated' }})
+                
                 @if (po.receivedAt) {
                   · Received: {{ po.receivedAt | date: 'MMM d, y' }}
                 }
@@ -107,7 +116,7 @@
             <select
               class="select"
               [ngModel]="supplierId()"
-              (ngModelChange)="supplierId.set($event)"
+              (ngModelChange)="onSupplierChange($event)"
             >
               @for (s of suppliers; track s.id) {
                 <option [value]="s.id">{{ s.name }}</option>
@@ -115,20 +124,22 @@
             </select>
           </div>
           <div class="field">
-            <label>Expected Delivery</label>
-            <input
-              class="input"
-              type="date"
-              [ngModel]="expectedAt()"
-              (ngModelChange)="expectedAt.set($event)"
-            />
+            <label>Estimated Delivery</label>
+            <p class="est-date">{{ earliestDate() | date: 'EEE, MMM d, y' }}</p>
+            <p class="muted">{{ deliveryHint() }}</p>
+            
           </div>
         </div>
 
         <div class="field">
           <div class="field-row">
             <label>Line Items</label>
-            <button class="btn-mini" type="button" (click)="addLine()">+ Add Row</button>
+            <div class="field-actions">
+              <button class="btn-mini" type="button" (click)="suggestReorder()">
+                Suggest Reorder ({{ reorderSuggestions().length }})
+              </button>
+              <button class="btn-mini" type="button" (click)="addLine()">+ Add Row</button>
+            </div>
           </div>
 
           <div class="line-table">
@@ -147,7 +158,7 @@
                   (ngModelChange)="updateLine(i, 'ingredientId', $event)"
                 >
                   <option value="">— Select —</option>
-                  @for (g of ingredients(); track g.id) {
+                  @for (g of supplierIngredients(); track g.id) {
                     <option [value]="g.id">{{ g.name }}</option>
                   }
                 </select>
@@ -302,6 +313,104 @@
               <button class="btn-primary grow" (click)="closeReceive()">Done</button>
             </div>
           }
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Update delivery date modal -->
+  @if (dateEditPO(); as po) {
+    <div class="modal-backdrop" (click)="closeDateEdit()">
+      <div class="modal" (click)="$event.stopPropagation()">
+        <div class="modal-head">
+          <h3>Update Delivery Date · {{ po.id }}</h3>
+          <button class="close-btn" type="button" (click)="closeDateEdit()">×</button>
+        </div>
+        <div class="modal-body">
+          <p class="muted">
+            Enter the delivery date <strong>{{ supplierName(po.supplierId) }}</strong> confirmed.
+          </p>
+          <div class="field">
+            <label>Supplier-confirmed delivery date</label>
+            <input
+              class="input"
+              type="date"
+              [min]="todayDate()"
+              [ngModel]="dateEditValue()"
+              (ngModelChange)="dateEditValue.set($event)"
+            />
+          </div>
+          @if (dateEditError()) {
+            <p class="form-error">{{ dateEditError() }}</p>
+          }
+          <div class="modal-actions">
+            <button class="btn-primary grow" type="button" (click)="saveDate()">Save Date</button>
+            <button class="btn-secondary" type="button" (click)="closeDateEdit()">Back</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Send to Supplier modal -->
+  @if (sendingPO(); as po) {
+    <div class="modal-backdrop" (click)="closeSend()">
+      <div class="modal" (click)="$event.stopPropagation()">
+        <div class="modal-head">
+          <h3>Send {{ po.id }} to Supplier</h3>
+          <button class="close-btn" type="button" (click)="closeSend()">×</button>
+        </div>
+        <div class="modal-body">
+          <p class="muted">
+            <strong>{{ supplierName(po.supplierId) }}</strong>
+            @if (supplierContact(po.supplierId)) { · {{ supplierContact(po.supplierId) }} }
+            <br />
+          </p>
+
+          <pre class="msg-box">{{ sendMessage() }}</pre>
+
+          <div class="msg-actions">
+            <button class="btn-mini" type="button" (click)="copyMessage()">
+              {{ copied() ? '✓ Copied' : 'Copy Message' }}
+            </button>
+            <button class="btn-mini" type="button" (click)="exportPDF(po.id)">Download PDF</button>
+            @if (supplierEmail(po.supplierId)) {
+              <a class="btn-mini" [href]="mailtoLink()">Open Email</a>
+            }
+          </div>
+
+          @if (sendError()) {
+            <p class="form-error">{{ sendError() }}</p>
+          }
+          <div class="modal-actions">
+            <button class="btn-primary grow" type="button" (click)="confirmSend()">Confirm Sent</button>
+            <button class="btn-secondary" type="button" (click)="closeSend()">Back</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Cancel PO modal -->
+  @if (cancelingPO(); as po) {
+    <div class="modal-backdrop" (click)="closeCancel()">
+      <div class="modal" (click)="$event.stopPropagation()">
+        <div class="modal-head">
+          <h3>Cancel {{ po.id }}?</h3>
+          <button class="close-btn" type="button" (click)="closeCancel()">×</button>
+        </div>
+        <div class="modal-body">
+          <p class="muted">
+            This will permanently remove the purchase order for
+            <strong>{{ supplierName(po.supplierId) }}</strong>
+            ({{ po.lineItems.length }} item(s), ₱{{ po.total | number }}). This cannot be undone.
+          </p>
+          <div class="modal-actions">
+            <button class="btn-primary btn-confirm-danger grow" type="button" (click)="confirmCancel()">
+              Yes, Cancel PO
+            </button>
+            <button class="btn-secondary" type="button" (click)="closeCancel()">Keep PO</button>
+          </div>
         </div>
       </div>
     </div>

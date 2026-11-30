@@ -40,6 +40,5 @@ export const INVENTORY_NAV: NavItem[] = [
   { path: '/inventory/ingredients',  label: 'Ingredient Master', icon: '🧂' },
   { path: '/inventory/recipes',      label: 'Recipe Mapping',    icon: '📖' },
   { path: '/inventory/stock',        label: 'Stock Monitor',     icon: '📊' },
-  { path: '/inventory/variance',     label: 'Variance Engine',   icon: '⚖️' },
   { path: '/inventory/purchase-orders', label: 'Purchase Orders', icon: '📦' },
 ];

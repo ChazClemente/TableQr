@@ -222,15 +222,6 @@ export class AdminHome {
         section: 'Inventory',
       },
       {
-        icon: '⚖️',
-        title: 'Variance Engine',
-        description: 'Compare theoretical stock from sales deductions against physical counts. Flags spoilage, shrinkage, portion drift, and unaccounted losses.',
-        link: '/inventory/variance',
-        badge: null,
-        badgeColor: '',
-        section: 'Inventory',
-      },
-      {
         icon: '📦',
         title: 'Purchase Orders',
         description: 'Create POs by supplier, track sent and partial delivery statuses, and receive stock. Receiving a PO immediately increments live inventory.',

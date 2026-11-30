@@ -7,6 +7,7 @@ import {
   TicketStage,
 } from '../core/models/ticket.model';
 import { SupabaseService } from '../store/supabase.service';
+import { InventoryStore } from '../store/inventory-store';
 
 type TicketBase = Omit<KitchenTicket, 'fireInSeconds'>;
 
@@ -39,7 +40,7 @@ const nextStageOf: Record<TicketStage, TicketStage | null> = {
 export class KitchenTicketService {
   private readonly destroyRef = inject(DestroyRef);
   private readonly db = inject(SupabaseService).client;
-
+  private readonly inventory = inject(InventoryStore);
   private readonly ticketsState = signal<TicketBase[]>([]);
   private readonly nowMs = signal(Date.now());
   private reloadTimer: number | undefined;
@@ -106,7 +107,7 @@ export class KitchenTicketService {
         .select(
           `ticket_id, submission_timestamp, current_stage,
            orders ( order_type,order_source, tables ( table_number ) ),
-           ticket_item ( quantity, menu ( menu_name, menu_category ) ),
+           ticket_item ( quantity, menu ( menu_id, menu_name, menu_category ) ),
            stage_transition ( changed_at )`,
         )
         .gte('submission_timestamp', since),
@@ -136,6 +137,7 @@ export class KitchenTicketService {
           name: menu?.menu_name ?? 'Unknown item',
           quantity: ti.quantity,
           category: category.toUpperCase() as TicketCategory,
+          menuItemId: menu?.menu_id != null ? String(menu.menu_id) : undefined,
         });
       }
 
@@ -188,6 +190,16 @@ export class KitchenTicketService {
     if (update.error || log.error) {
       console.error('Stage update failed', update.error ?? log.error);
       void this.load();
+    }
+        // Deduct ingredients once, when a QR ticket starts preparing.
+    // (POS tickets already start as "preparing", so they deduct at the cashier.)
+    if (!update.error && !log.error && next === 'Preparing' && ticket.source === 'QR') {
+      this.inventory.deductStockForBill(
+        ticketId,
+        ticket.items
+          .filter((i) => i.menuItemId)
+          .map((i) => ({ menuItemId: i.menuItemId as string, quantity: i.quantity })),
+      );
     }
   }
 

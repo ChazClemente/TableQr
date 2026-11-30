@@ -354,10 +354,13 @@ export class BillSettlement implements OnInit, OnDestroy {
       });
     }
 
-    this.inventory.deductStockForBill(
-      sel.id,
-      sel.items.map((i: any) => ({ menuItemId: i.menuItemId, quantity: i.quantity })),
-    );
+    // POS tickets start as "preparing", so deduct here. QR tickets deduct at the KDS.
+    if (sel.source === 'pos') {
+      this.inventory.deductStockForBill(
+        sel.id,
+        sel.items.map((i: any) => ({ menuItemId: i.menuItemId, quantity: i.quantity })),
+      );
+    }
 
     this.settled.set({ change: tx.change, txnId: tx.id });
 

@@ -48,7 +48,6 @@ export const routes: Routes = [
   { path: 'inventory/ingredients', loadComponent: () => import('./pages/inventory/ingredient-master/ingredient-master').then(m => m.IngredientMaster) },
   { path: 'inventory/recipes', loadComponent: () => import('./pages/inventory/recipe-mapping/recipe-mapping').then(m => m.RecipeMapping) },
   { path: 'inventory/stock', loadComponent: () => import('./pages/inventory/stock-monitor/stock-monitor').then(m => m.StockMonitor) },
-  { path: 'inventory/variance', loadComponent: () => import('./pages/inventory/variance-engine/variance-engine').then(m => m.VarianceEngine) },
   { path: 'inventory/purchase-orders', loadComponent: () => import('./pages/inventory/purchase-orders/purchase-orders').then(m => m.PurchaseOrders) },
 
   // Customer

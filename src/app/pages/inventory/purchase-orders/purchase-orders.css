@@ -443,3 +443,47 @@ textarea.input { resize: none; }
   background: #c0392b18;
   border-color: #c0392b40;
 }
+/* ---------- PO workflow buttons ---------- */
+.btn-ghost,
+.btn-danger {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: 'Lato', sans-serif;
+  background: transparent;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+.btn-ghost { color: #7a3b1e; border: 1px solid #c4a882; }
+.btn-danger { color: #a33a2a; border: 1px solid #a33a2a60; }
+.btn-ghost:hover,
+.btn-danger:hover { opacity: 0.8; }
+.field-actions { display: flex; gap: 0.5rem; }
+.btn-confirm-danger { background: #a33a2a; }
+.est-date { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 700; color: #2c1810; }
+.msg-box {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  font-family: 'Lato', sans-serif;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: #2c1810;
+  white-space: pre-wrap;
+  background: #f4ecd8;
+  border: 1px solid #e8d5b0;
+  border-radius: 0.25rem;
+}
+.msg-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+a.btn-mini { text-decoration: none; }
+.link-btn {
+  padding: 0;
+  margin-left: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: 'Lato', sans-serif;
+  color: #7a3b1e;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+}

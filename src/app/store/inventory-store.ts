@@ -49,6 +49,8 @@ export interface Supplier {
   contact: string;
   email: string;
   leadDays: number;
+  /** Days the supplier delivers: 0 = Sun ... 6 = Sat. Optional. */
+  deliveryDays?: number[];
 }
 
 export interface RecipeIngredient {
@@ -92,17 +94,19 @@ export interface PurchaseOrder {
   expectedAt: Date;
   receivedAt?: Date;
   notes?: string;
+  /** True once the supplier has confirmed the delivery date. */
+  expectedConfirmed?: boolean;
   total: number;
 }
 
 // ─── Seed data ────────────────────────────────────────────────────────────────
 
 export const suppliers: Supplier[] = [
-  { id: 'SUP-01', name: 'Batangas Prime Meats', contact: '(043) 723-0012', email: 'orders@bataungasprime.ph', leadDays: 2 },
-  { id: 'SUP-02', name: 'Ilocos Sur Seafood Coop', contact: '(077) 600-1234', email: 'coop@ilsseafood.ph', leadDays: 1 },
-  { id: 'SUP-03', name: 'Tarlac Agri-Fresh Produce', contact: '(045) 491-5500', email: 'fresh@tarlacagri.ph', leadDays: 1 },
-  { id: 'SUP-04', name: 'Manila Dry Goods Trading', contact: '(02) 8241-7700', email: 'trade@mdgt.ph', leadDays: 3 },
-  { id: 'SUP-05', name: 'AlingNene Packaging Depot', contact: '(077) 722-9900', email: 'pack@depot.ph', leadDays: 2 },
+  { id: 'SUP-01', name: 'Batangas Prime Meats', contact: '(043) 723-0012', email: 'orders@bataungasprime.ph', leadDays: 2, deliveryDays: [1, 3, 5] },
+  { id: 'SUP-02', name: 'Ilocos Sur Seafood Coop', contact: '(077) 600-1234', email: 'coop@ilsseafood.ph', leadDays: 1, deliveryDays: [1, 2, 3, 4, 5, 6] },
+  { id: 'SUP-03', name: 'Tarlac Agri-Fresh Produce', contact: '(045) 491-5500', email: 'fresh@tarlacagri.ph', leadDays: 1, deliveryDays: [1, 2, 3, 4, 5, 6] },
+  { id: 'SUP-04', name: 'Manila Dry Goods Trading', contact: '(02) 8241-7700', email: 'trade@mdgt.ph', leadDays: 3, deliveryDays: [2, 4, 6] },
+  { id: 'SUP-05', name: 'AlingNene Packaging Depot', contact: '(077) 722-9900', email: 'pack@depot.ph', leadDays: 2, deliveryDays: [1, 3, 5] },
 ];
 
 const seedIngredients: Ingredient[] = [
@@ -489,12 +493,35 @@ export class InventoryStore {
   createPO(supplierId: string, lineItems: POLineItem[], expectedAt: Date, notes?: string): PurchaseOrder {
     const total = lineItems.reduce((s, li) => s + li.orderedQty * li.unitCost, 0);
     const po: PurchaseOrder = {
-      id: `PO-${String(this.purchaseOrders().length + 1).padStart(3, '0')}`,
+      id: `PO-${String(Math.max(0, ...this.purchaseOrders().map(p => parseInt(p.id.slice(3), 10) || 0)) + 1).padStart(3, '0')}`,
       supplierId, lineItems, expectedAt, notes, total,
       status: 'Draft', createdAt: new Date(),
     };
     this.purchaseOrders.update(list => [po, ...list]);
     return po;
+  }
+
+  markPOSent(poId: string, confirmedDate?: Date) {
+    this.purchaseOrders.update(list =>
+      list.map(p =>
+        p.id === poId && p.status === 'Draft'
+          ? { ...p, status: 'Sent' as POStatus, expectedAt: confirmedDate ?? p.expectedAt }
+          : p,
+      ),
+    );
+  }
+
+  setPOExpectedDate(poId: string, date: Date) {
+    this.purchaseOrders.update(list =>
+      list.map(p => (p.id === poId ? { ...p, expectedAt: date, expectedConfirmed: true } : p)),
+    );
+  }
+
+  cancelPO(poId: string) {
+    // Only POs with nothing received yet can be cancelled.
+    this.purchaseOrders.update(list =>
+      list.filter(p => !(p.id === poId && (p.status === 'Draft' || p.status === 'Sent'))),
+    );
   }
 
   receivePO(poId: string, received: { ingredientId: string; receivedQty: number }[]) {

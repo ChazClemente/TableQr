@@ -75,6 +75,269 @@ export class PurchaseOrders {
     () => (this.receiveResults() ?? []).filter((r) => r.flagged).length
   );
 
+  // ---------- Supplier-aware helpers ----------
+  /** Only ingredients supplied by the selected supplier. */
+  readonly supplierIngredients = computed(() =>
+    this.ingredients().filter((i) => i.supplierId === this.supplierId())
+  );
+
+  /** Ingredient ids that are already on an open PO with quantity still pending. */
+  private readonly onOrderIds = computed(
+    () =>
+      new Set(
+        this.purchaseOrders()
+          .filter((p) => p.status !== 'Received')
+          .flatMap((p) =>
+            p.lineItems.filter((l) => l.receivedQty < l.orderedQty).map((l) => l.ingredientId)
+          )
+      )
+  );
+
+  /** Low-stock items of the selected supplier that are not yet on order. */
+  readonly reorderSuggestions = computed(() =>
+    this.supplierIngredients().filter(
+      (i) => i.currentStock <= i.reorderPoint && !this.onOrderIds().has(i.id)
+    )
+  );
+
+  private toInputDate(d: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  /** Earliest possible delivery: today + lead time, moved to the next delivery day. */
+  private dateFromLeadDays(supplierId: string): string {
+    const s = this.suppliers.find((x) => x.id === supplierId);
+    const d = new Date();
+    d.setDate(d.getDate() + (s?.leadDays ?? 0));
+    const days = s?.deliveryDays;
+    if (days?.length) {
+      while (!days.includes(d.getDay())) d.setDate(d.getDate() + 1);
+    }
+    return this.toInputDate(d);
+  }
+
+  readonly earliestDate = computed(() => this.dateFromLeadDays(this.supplierId()));
+
+  readonly deliveryHint = computed(() => {
+    const s = this.suppliers.find((x) => x.id === this.supplierId());
+    if (!s) return '';
+    const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    let hint = ``;
+    if (s.deliveryDays?.length) {
+      hint += ` Delivers: ${s.deliveryDays.map((d) => names[d]).join(', ')}`;
+    }
+    const done = this.purchaseOrders().filter(
+      (p) => p.supplierId === s.id && p.status === 'Received' && p.receivedAt
+    );
+    if (done.length) {
+      const avg =
+        done.reduce((sum, p) => sum + (p.receivedAt!.getTime() - p.createdAt.getTime()) / 86400000, 0) /
+        done.length;
+      hint += ` `;
+    }
+    return hint;
+  });
+
+  onSupplierChange(id: string) {
+    this.supplierId.set(id);
+    this.lines.set([this.blankLine()]);
+    this.formError.set('');
+  }
+
+  suggestReorder() {
+    const items = this.reorderSuggestions();
+    if (!items.length) {
+      this.formError.set('No low-stock items to reorder for this supplier.');
+      return;
+    }
+    this.formError.set('');
+    this.lines.set(
+      items.map((i) => ({
+        ingredientId: i.id,
+        orderedQty: i.reorderQty,
+        receivedQty: 0,
+        unitCost: i.unitCost,
+      }))
+    );
+  }
+
+  // ---------- Status workflow ----------
+  /** PO waiting for "Mark as Sent" confirmation (drives the send modal). */
+  readonly sendingId = signal<string | null>(null);
+  readonly sendError = signal('');
+
+  readonly sendingPO = computed(() =>
+    this.purchaseOrders().find((p) => p.id === this.sendingId()) ?? null
+  );
+
+  readonly todayDate = computed(() => this.toInputDate(new Date()));
+
+  readonly copied = signal(false);
+
+  supplierEmail(id: string): string {
+    return this.suppliers.find((s) => s.id === id)?.email?.trim() ?? '';
+  }
+
+  supplierContact(id: string): string {
+    return this.suppliers.find((s) => s.id === id)?.contact?.trim() ?? '';
+  }
+
+  /** Ready-to-send PO message (for Viber / Messenger / SMS / email). */
+  readonly sendMessage = computed(() => {
+    const po = this.sendingPO();
+    if (!po) return '';
+    const lines = po.lineItems.map((l) => {
+      const ing = this.getIng(l.ingredientId);
+      return `- ${ing?.name ?? l.ingredientId}: ${l.orderedQty} ${ing?.uom ?? ''}`.trimEnd();
+    });
+    return [
+      `Hello ${this.supplierName(po.supplierId)}, this is Kainan Kay Aling Nene.`,
+      `Purchase Order ${po.id}:`,
+      ...lines,
+      `Total: PHP ${po.total.toFixed(2)}`,
+      ...(po.notes ? [`Notes: ${po.notes}`] : []),
+      'Please confirm the delivery date. Thank you!',
+    ].join('\n');
+  });
+
+  mailtoLink(): string {
+    const po = this.sendingPO();
+    if (!po) return '';
+    return `mailto:${this.supplierEmail(po.supplierId)}?subject=${encodeURIComponent(
+      `Purchase Order ${po.id}`
+    )}&body=${encodeURIComponent(this.sendMessage())}`;
+  }
+
+  async copyMessage() {
+    try {
+      await navigator.clipboard.writeText(this.sendMessage());
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 1500);
+    } catch {
+      this.sendError.set('Could not copy. Select the message and copy it manually.');
+    }
+  }
+
+  markSent(poId: string) {
+    this.sendError.set('');
+    this.copied.set(false);
+    this.sendingId.set(poId);
+  }
+
+  confirmSend() {
+    const id = this.sendingId();
+    if (id) this.inv.markPOSent(id);
+    this.sendingId.set(null);
+  }
+
+  closeSend() {
+    this.sendingId.set(null);
+  }
+
+  // ---------- Update delivery date (after the supplier replies) ----------
+  readonly dateEditId = signal<string | null>(null);
+  readonly dateEditValue = signal('');
+  readonly dateEditError = signal('');
+
+  readonly dateEditPO = computed(() =>
+    this.purchaseOrders().find((p) => p.id === this.dateEditId()) ?? null
+  );
+
+  openDateEdit(poId: string) {
+    const po = this.purchaseOrders().find((p) => p.id === poId);
+    if (!po) return;
+    this.dateEditValue.set(this.toInputDate(po.expectedAt));
+    this.dateEditError.set('');
+    this.dateEditId.set(poId);
+  }
+
+  saveDate() {
+    const id = this.dateEditId();
+    const date = this.dateEditValue();
+    if (!id) return;
+    if (!date) {
+      this.dateEditError.set('Please choose the delivery date the supplier gave.');
+      return;
+    }
+    if (date < this.todayDate()) {
+      this.dateEditError.set('Delivery date cannot be in the past.');
+      return;
+    }
+    this.inv.setPOExpectedDate(id, new Date(`${date}T00:00:00`));
+    this.dateEditId.set(null);
+  }
+
+  closeDateEdit() {
+    this.dateEditId.set(null);
+  }
+
+  /** PO waiting for cancel confirmation (drives the cancel modal). */
+  readonly cancelingId = signal<string | null>(null);
+
+  readonly cancelingPO = computed(() =>
+    this.purchaseOrders().find((p) => p.id === this.cancelingId()) ?? null
+  );
+
+  cancelPO(poId: string) {
+    this.cancelingId.set(poId);
+  }
+
+  confirmCancel() {
+    const id = this.cancelingId();
+    if (id) this.inv.cancelPO(id);
+    this.cancelingId.set(null);
+  }
+
+  closeCancel() {
+    this.cancelingId.set(null);
+  }
+
+  // ---------- PDF export ----------
+  async exportPDF(poId: string) {
+    const po = this.purchaseOrders().find((p) => p.id === poId);
+    if (!po) return;
+    const { jsPDF } = await import('jspdf');
+    const { autoTable } = await import('jspdf-autotable');
+
+    const doc = new jsPDF();
+    doc.setFontSize(16);
+    doc.text(`Purchase Order ${po.id}`, 14, 18);
+    doc.setFontSize(10);
+    doc.text(`Supplier: ${this.supplierName(po.supplierId)}`, 14, 26);
+    doc.text(
+      `Created: ${po.createdAt.toLocaleDateString()}   Expected: ${po.expectedAt.toLocaleDateString()}`,
+      14,
+      32
+    );
+    doc.text(`Status: ${po.status}`, 14, 38);
+
+    autoTable(doc, {
+      startY: 44,
+      head: [['Ingredient', 'Qty', 'Unit', 'Unit Cost', 'Subtotal']],
+      body: po.lineItems.map((l) => {
+        const ing = this.getIng(l.ingredientId);
+        return [
+          ing?.name ?? l.ingredientId,
+          String(l.orderedQty),
+          ing?.uom ?? '',
+          `PHP ${l.unitCost.toFixed(2)}`,
+          `PHP ${(l.orderedQty * l.unitCost).toFixed(2)}`,
+        ];
+      }),
+      headStyles: { fillColor: [122, 59, 30] },
+    });
+
+    const y = ((doc as any).lastAutoTable?.finalY ?? 60) + 8;
+    doc.setFontSize(11);
+    doc.text(`Total: PHP ${po.total.toFixed(2)}`, 14, y);
+    if (po.notes) {
+      doc.setFontSize(10);
+      doc.text(`Notes: ${po.notes}`, 14, y + 7);
+    }
+    doc.save(`${po.id}.pdf`);
+  }
+
   private blankLine(): POLineItem {
     return { ingredientId: '', orderedQty: 0, receivedQty: 0, unitCost: 0 };
   }
@@ -128,23 +391,18 @@ export class PurchaseOrders {
       this.formError.set('Add at least one ingredient with a quantity.');
       return;
     }
-    if (!this.expectedAt()) {
-      this.formError.set('Please choose an expected delivery date.');
-      return;
-    }
     this.formError.set('');
 
     this.inv.createPO(
       this.supplierId(),
       valid,
-      new Date(this.expectedAt()),
+      new Date(`${this.earliestDate()}T00:00:00`),
       this.notes().trim() || undefined
     );
 
     this.poCreated.set(true);
     this.lines.set([this.blankLine()]);
     this.notes.set('');
-    this.expectedAt.set('');
 
     setTimeout(() => {
       this.poCreated.set(false);

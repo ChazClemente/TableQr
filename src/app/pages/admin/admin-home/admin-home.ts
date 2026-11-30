@@ -68,15 +68,6 @@ export class AdminHome {
         section: 'Front of House',
       },
       {
-        icon: '🗺',
-        title: 'Floor Map',
-        description: 'Live colour-coded dining layout showing table status from open bills. Select and reassign an active order to a different table in two clicks.',
-        link: '/admin/floor',
-        badge: null,
-        badgeColor: '',
-        section: 'Front of House',
-      },
-      {
         icon: '🔲',
         title: 'Table QR Manager',
         description: 'Generate encrypted, session-bound QR codes. Each code links a physical table to a live ordering session with defined expiry.',
@@ -96,7 +87,7 @@ export class AdminHome {
       },
       {
         icon: '🥬',
-        title: 'Stock Control',
+        title: 'Menu List & Availability',
         description: 'Mark dishes unavailable when ingredients run out. Changes propagate instantly to the customer-facing digital menu.',
         link: '/admin/stock',
         badge: unavailable > 0 ? `${unavailable} unavailable` : null,
@@ -114,7 +105,7 @@ export class AdminHome {
       },
       {
         icon: '🔥',
-        title: 'Fire-Time Advisor',
+        title: 'Cooking Time Advisor',
         description: 'Recommends the ideal start time for each item on a multi-item ticket so all dishes finish simultaneously. Advisory only — cook decides.',
         link: '/admin/fire-time',
         badge: preparing > 0 ? `${preparing} active` : null,

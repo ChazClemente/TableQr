@@ -46,6 +46,19 @@ export class MenuManager {
     if (statuses.includes('Low')) return 'low';
     return 'good';
   }
+  /** How many servings the current ingredient stock can make. null = no usable recipe. */
+  servingsLeft(menuItemId: string): number | null {
+    const recipe = this.recipeFor(menuItemId);
+    if (!recipe || recipe.ingredients.length === 0) return null;
+    let min = Infinity;
+    for (const line of recipe.ingredients) {
+      const ingredient = this.ingredients.find(i => i.id === line.ingredientId);
+      if (!ingredient || !(line.qtyPerServing > 0)) return null;
+      min = Math.min(min, Math.floor(ingredient.currentStock / line.qtyPerServing));
+    }
+    return Number.isFinite(min) ? min : null;
+  }
+
   get categories() { return this.menu.categories(); }
   catColor(c: string) {
     const i = this.categories.indexOf(c as Category);
@@ -62,6 +75,11 @@ export class MenuManager {
   imageUrlError = '';
   nameError = '';
   recipeDraft: { ingredientId: string; qtyPerServing: number }[] = [];
+  priceError = '';
+  quickFilter: 'all' | 'unavailable' | 'norecipe' | 'low' = 'all';
+  notice: string | null = null;
+  availWarning: { id: string; message: string } | null = null;
+  deleteBlocked: string | null = null;
 
   get setupChecklist() {
     return this.items
@@ -81,18 +99,54 @@ export class MenuManager {
   async toggleAvailable(id: string) {
     const item = this.items.find(menuItem => menuItem.id === id);
     if (!item) return;
-    const status = this.recipeStockStatus(id);
-    if (!item.available && (status === 'critical' || status === 'unmapped')) {
-      const message = status === 'unmapped'
-        ? 'This item has no recipe mapped. Make it available anyway?'
-        : 'A recipe ingredient is at critical stock. Make this item available anyway?';
-      if (!confirm(message)) return;
+    if (!item.available) {
+      const status = this.recipeStockStatus(id);
+      const servings = this.servingsLeft(id);
+      let message = '';
+      if (status === 'unmapped') message = 'This item has no recipe mapped, so stock cannot be tracked.';
+      else if (servings === 0) message = 'There is not enough ingredient stock to make even 1 serving.';
+      else if (status === 'critical') message = 'A recipe ingredient is at critical stock.';
+      if (message) {
+        this.availWarning = { id, message };
+        return;
+      }
     }
+    await this.applyAvailability(id, !item.available);
+  }
+
+  async confirmAvailability() {
+    const warning = this.availWarning;
+    this.availWarning = null;
+    if (warning) await this.applyAvailability(warning.id, true);
+  }
+
+  private async applyAvailability(id: string, available: boolean) {
     try {
-      await this.menu.setAvailable(id, !item.available);
+      await this.menu.setAvailable(id, available);
     } catch {
-      alert('Could not update menu availability.');
+      this.notice = 'Could not update menu availability.';
     }
+    this.cdr.markForCheck();
+  }
+
+  /** Available items whose ingredients can no longer make 1 serving. */
+  get outOfStockAvailable() {
+    return this.items.filter(i => i.available && this.servingsLeft(i.id) === 0);
+  }
+
+  async markOutOfStockUnavailable() {
+    for (const item of this.outOfStockAvailable) {
+      await this.applyAvailability(item.id, false);
+    }
+  }
+
+  get unavailableCount() { return this.items.filter(i => !i.available).length; }
+  get noRecipeCount() { return this.items.filter(i => this.recipeStockStatus(i.id) === 'unmapped').length; }
+  get lowStockCount() {
+    return this.items.filter(i => {
+      const status = this.recipeStockStatus(i.id);
+      return status === 'low' || status === 'critical';
+    }).length;
   }
 
  get items(): ManagedMenuItem[] {
@@ -103,7 +157,13 @@ export class MenuManager {
     return this.items.filter(i => {
       const matchCat = this.filterCat === 'All' || i.category === this.filterCat;
       const matchSearch = !this.search || i.name.toLowerCase().includes(this.search.toLowerCase());
-      return matchCat && matchSearch;
+      const status = this.recipeStockStatus(i.id);
+      const matchQuick =
+        this.quickFilter === 'all' ||
+        (this.quickFilter === 'unavailable' && !i.available) ||
+        (this.quickFilter === 'norecipe' && status === 'unmapped') ||
+        (this.quickFilter === 'low' && (status === 'low' || status === 'critical'));
+      return matchCat && matchSearch && matchQuick;
     });
   }
 
@@ -114,6 +174,7 @@ export class MenuManager {
     this.isNew = true;
     this.imageUrlError = '';
     this.nameError = '';
+    this.priceError = '';
     this.setupNewRecipe = false;
     this.recipeDraft = [];
     this.showForm = true;
@@ -123,6 +184,7 @@ export class MenuManager {
     this.form = structuredClone(item);
     this.imageUrlError = '';
     this.nameError = '';
+    this.priceError = '';
     this.isNew = false;
     this.showForm = true;
   }
@@ -135,6 +197,7 @@ export class MenuManager {
     }
     this.imageUrlError = '';
     this.nameError = '';
+    this.priceError = '';
     const normalizedName = form.name.trim().toLocaleLowerCase();
     const duplicate = this.items.find(item =>
       item.id !== form.id && item.name.trim().toLocaleLowerCase() === normalizedName,
@@ -143,7 +206,14 @@ export class MenuManager {
       this.nameError = `A menu item named “${duplicate.name}” already exists.`;
       return;
     }
-    if (!form.name.trim() || !form.price) return;
+    if (!form.name.trim()) {
+      this.nameError = 'Please enter an item name.';
+      return;
+    }
+    if (!(Number(form.price) > 0)) {
+      this.priceError = 'Price must be greater than 0.';
+      return;
+    }
     const wasExisting = this.items.find(i => i.id === form.id);
     if (wasExisting && wasExisting.price !== form.price) {
       addAuditEvent({ action: 'price_change', userId: 'U01', userName: 'Nene Reyes', detail: `${form.name}: ₱${wasExisting.price} → ₱${form.price}`, severity: 'warn' });
@@ -164,7 +234,7 @@ export class MenuManager {
       this.showForm = false;
       this.cdr.markForCheck();
     } catch {
-      alert('Could not save the menu item.');
+      this.notice = 'Could not save the menu item.';
     }
   }
 
@@ -173,11 +243,19 @@ export class MenuManager {
     if (item) addAuditEvent({ action: 'menu_delete', userId: 'U01', userName: 'Nene Reyes', detail: `Deleted: ${item.name}`, severity: 'warn' });
     try {
       await this.menu.deleteMenuItem(id);
-    } catch {
-      alert('Could not delete the menu item.');
+    } catch (e: any) {
+      // 23503 = foreign key violation: the item already has order history.
+      if (e?.code === '23503') this.deleteBlocked = id;
+      else this.notice = 'Could not delete the menu item.';
     }
     this.confirmDelete = null;
     this.cdr.markForCheck();
+  }
+
+  async markUnavailableInstead() {
+    const id = this.deleteBlocked;
+    this.deleteBlocked = null;
+    if (id) await this.applyAvailability(id, false);
   }
 
   closeOnBackdrop(e: MouseEvent) {

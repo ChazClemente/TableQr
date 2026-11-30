@@ -3,7 +3,7 @@
 
   <section class="dashboard">
     <div class="welcome-row">
-      <div><p class="eyebrow">KITCHEN OPERATIONS</p><h2>Fire-time recommendations</h2><p class="welcome-copy">Coordinate multi-item orders so every dish is ready around the same serve time.</p></div>
+      <div><p class="eyebrow">KITCHEN OPERATIONS</p><h2>Cooking Time Recommendations</h2><p class="welcome-copy">Coordinate multi-item orders so every dish is ready around the same serve time.</p></div>
       <div class="calculation-status"><span class="status-check">✓</span><span><b>Sequence calculated</b><small>{{ formatTime(ticketService.lastCalculated()) }} · {{ ticketService.recalculationCount() }} calculations</small></span></div>
     </div>
 
@@ -43,7 +43,7 @@
           <div class="input-items">
             <div class="section-label"><b>ACTIVE TICKET ITEMS</b><span>{{ ticket.items.length }} items</span></div>
             <div class="item-chips"><span *ngFor="let item of ticket.items">{{ item.name }} <b>×{{ item.quantity }}</b></span></div>
-            <p class="benchmark-source">Prep times come from the <b>Module 10</b> category benchmarks. Station load is counted automatically.</p>
+            
           </div>
 
           <div class="recommendation-heading"><div><p class="eyebrow">OUTPUT · RANKED START-NEXT SEQUENCE</p><h3>Cook sequencing</h3></div><span class="sequence-count">{{ recommendations().length }} recommendations</span></div>
@@ -80,10 +80,8 @@
           </article>
         </div>
         <ng-template #emptyLog><div class="empty-log"><span>◷</span><b>No cook decisions recorded yet</b><p>Record an actual start from the sequence to build the compliance log.</p></div></ng-template>
-        <div class="log-footnote"><span>↳</span><p>Compliance data supports benchmark tuning and adoption analysis.</p></div>
+  
       </aside>
     </section>
 
-    <footer class="dashboard-footer"><span>MODULE 07 · COOK SEQUENCING &amp; FIRE-TIME ADVISOR</span><span>Human decision stays with the cook · Advisory calculation runs automatically</span></footer>
-  </section>
-</main>
+    

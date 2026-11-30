@@ -49,8 +49,8 @@
         <button (click)="filterCat = c"
           class="px-3 py-1.5 text-xs font-bold rounded border transition-all"
           style="font-family: Lato"
-          [style.background]="filterCat === c ? catColor[c] : 'transparent'"
-          [style.border-color]="filterCat === c ? catColor[c] : '#C4A882'"
+          [style.background]="filterCat === c ? catColor(c) : 'transparent'"
+          [style.border-color]="filterCat === c ? catColor(c) : '#C4A882'"
           [style.color]="filterCat === c ? '#FFF8EE' : '#9B7B5A'">
           {{ c }} <span class="font-mono">{{ count(c) }}</span>
         </button>
@@ -59,6 +59,32 @@
         style="border-color: #C4A882; background: #FFF8EE; color: #2C1810; font-family: Lato"
         placeholder="Search items..."
         [(ngModel)]="search" />
+    </div>
+
+    <!-- Quick filters -->
+    <div class="flex gap-2 mb-5 flex-wrap items-center">
+      @for (q of [
+        { key: 'all', label: 'Show all', n: items.length },
+        { key: 'unavailable', label: 'Unavailable', n: unavailableCount },
+        { key: 'norecipe', label: 'No recipe', n: noRecipeCount },
+        { key: 'low', label: 'Low stock', n: lowStockCount }
+      ]; track q.key) {
+        <button type="button" (click)="quickFilter = $any(q.key)"
+          class="px-3 py-1 text-xs font-bold rounded-full border"
+          style="font-family: Lato"
+          [style.background]="quickFilter === q.key ? '#2C1810' : 'transparent'"
+          [style.border-color]="quickFilter === q.key ? '#2C1810' : '#C4A882'"
+          [style.color]="quickFilter === q.key ? '#FFF8EE' : '#9B7B5A'">
+          {{ q.label }} <span class="font-mono">{{ q.n }}</span>
+        </button>
+      }
+      @if (outOfStockAvailable.length > 0) {
+        <button type="button" (click)="markOutOfStockUnavailable()"
+          class="ml-auto px-3 py-1 text-xs font-bold rounded border"
+          style="border-color: #C0392B; color: #C0392B; background: #C0392B10; font-family: Lato">
+          {{ outOfStockAvailable.length }} out-of-stock item{{ outOfStockAvailable.length === 1 ? '' : 's' }} still available · Mark unavailable
+        </button>
+      }
     </div>
 
     <!-- Item grid -->
@@ -76,7 +102,7 @@
             <div class="absolute top-2 left-2 flex gap-1">
               <span class="text-xs px-2 py-0.5 rounded-full font-bold"
                 style="color: #FFF8EE; font-family: Lato; font-size: 0.65rem"
-                [style.background]="catColor[item.category] + 'dd'">
+                [style.background]="catColor(item.category) + 'dd'">
                 {{ item.category }}
               </span>
               @if (item.popular) {
@@ -99,15 +125,18 @@
               </p>
             }
             @let stockStatus = recipeStockStatus(item.id);
+            @let servings = servingsLeft(item.id);
             <div class="flex items-center justify-between gap-2 mb-3 text-xs">
               @if (stockStatus === 'unmapped') {
                 <span style="color: #9B7B5A">Recipe not linked</span>
+              } @else if (servings === 0) {
+                <span style="color: #C0392B">Out of stock · 0 servings</span>
               } @else if (stockStatus === 'critical') {
-                <span style="color: #C0392B">Critical ingredient stock</span>
+                <span style="color: #C0392B">Critical stock · ~{{ servings }} servings</span>
               } @else if (stockStatus === 'low') {
-                <span style="color: #A66A00">Low ingredient stock</span>
+                <span style="color: #A66A00">Low stock · ~{{ servings }} servings</span>
               } @else {
-                <span style="color: #4A7C59">Stock good</span>
+                <span style="color: #4A7C59">Stock good · ~{{ servings }} servings</span>
               }
               <button type="button" (click)="manageRecipe(item.id)" class="font-bold underline" style="color: #7A3B1E">Manage recipe</button>
             </div>
@@ -141,6 +170,64 @@
       </p>
     }
   </div>
+
+  <!-- Make available warning -->
+  @if (availWarning) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(44,24,16,0.6)">
+      <div class="rounded-lg px-6 py-6 max-w-xs w-full mx-4 shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
+        <p class="font-bold text-center mb-2" style="font-family: 'Playfair Display', serif; color: #2C1810">Make Available?</p>
+        <p class="text-xs text-center mb-5" style="color: #9B7B5A">{{ availWarning.message }} Make it available anyway?</p>
+        <div class="flex gap-3">
+          <button (click)="confirmAvailability()"
+            class="flex-1 py-2 text-sm font-bold rounded"
+            style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
+            Make Available
+          </button>
+          <button (click)="availWarning = null"
+            class="flex-1 py-2 text-sm rounded border"
+            style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Cannot delete (has order history) -->
+  @if (deleteBlocked) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(44,24,16,0.6)">
+      <div class="rounded-lg px-6 py-6 max-w-xs w-full mx-4 shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
+        <p class="font-bold text-center mb-2" style="font-family: 'Playfair Display', serif; color: #2C1810">Cannot Delete Item</p>
+        <p class="text-xs text-center mb-5" style="color: #9B7B5A">This item already has order history, so it cannot be deleted. You can mark it Unavailable instead.</p>
+        <div class="flex gap-3">
+          <button (click)="markUnavailableInstead()"
+            class="flex-1 py-2 text-sm font-bold rounded"
+            style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
+            Mark Unavailable
+          </button>
+          <button (click)="deleteBlocked = null"
+            class="flex-1 py-2 text-sm rounded border"
+            style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Notice (replaces alert) -->
+  @if (notice) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(44,24,16,0.6)">
+      <div class="rounded-lg px-6 py-6 max-w-xs w-full mx-4 shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
+        <p class="text-sm text-center mb-5" style="color: #2C1810">{{ notice }}</p>
+        <button (click)="notice = null"
+          class="w-full py-2 text-sm font-bold rounded"
+          style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
+          OK
+        </button>
+      </div>
+    </div>
+  }
 
   <!-- Delete confirm -->
   @if (confirmDelete) {
@@ -204,6 +291,9 @@
             <input type="number" class="w-full text-sm px-3 py-2 rounded border outline-none"
               style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
               [(ngModel)]="form.price" />
+            @if (priceError) {
+              <p class="text-xs mt-1" style="color: #C0392B" role="alert">{{ priceError }}</p>
+            }
           </div>
 
           <div>
@@ -259,51 +349,6 @@
               }
             </section>
           }
-
-          <!-- Modifiers -->
-          <div class="border-t pt-4" style="border-color: #E8D5B0">
-            <div class="flex items-center justify-between mb-3">
-              <p class="text-xs font-bold tracking-widest uppercase" style="color: #9B7B5A">Modifier Groups / Add-ons</p>
-              <button (click)="addModifier()" class="text-xs px-2 py-1 rounded border font-bold"
-                style="border-color: #C4A882; color: #7A3B1E; font-family: Lato">+ Add Group</button>
-            </div>
-            @if (form.modifiers.length === 0) {
-              <p class="text-xs italic" style="color: #C4A882; font-family: 'IM Fell English', serif">No modifier groups yet.</p>
-            }
-            @for (mod of form.modifiers; track mod.id; let mi = $index) {
-              <div class="rounded border mb-3 overflow-hidden" style="border-color: #E8D5B0">
-                <div class="flex items-center gap-3 px-3 py-2" style="background: #F4ECD8">
-                  <input class="flex-1 text-xs px-2 py-1 rounded border outline-none"
-                    style="border-color: #C4A882; background: #FFF8EE; color: #2C1810; font-family: Lato"
-                    placeholder="Group name (e.g. Spice Level)"
-                    [(ngModel)]="mod.name" />
-                  <label class="flex items-center gap-1 text-xs flex-shrink-0" style="color: #9B7B5A; font-family: Lato">
-                    <input type="checkbox" [(ngModel)]="mod.required" />
-                    Required
-                  </label>
-                  <button (click)="removeModifier(mi)" class="text-xs" style="color: #C0392B">×</button>
-                </div>
-                <div class="px-3 py-2 space-y-1.5">
-                  @for (opt of mod.options; track $index; let oi = $index) {
-                    <div class="flex gap-2 items-center">
-                      <input class="flex-1 text-xs px-2 py-1 rounded border outline-none"
-                        style="border-color: #E8D5B0; background: #FFF8EE; color: #2C1810; font-family: Lato"
-                        placeholder="Option label"
-                        [(ngModel)]="opt.label" />
-                      <input type="number" class="w-20 text-xs px-2 py-1 rounded border outline-none"
-                        style="border-color: #E8D5B0; background: #FFF8EE; color: #2C1810; font-family: Lato"
-                        placeholder="+₱0"
-                        [(ngModel)]="opt.addPrice" />
-                      <button (click)="removeOption(mi, oi)" class="text-xs" style="color: #C0392B">×</button>
-                    </div>
-                  }
-                  <button (click)="addOption(mi)" class="text-xs mt-1" style="color: #9B7B5A; font-family: Lato">
-                    + add option
-                  </button>
-                </div>
-              </div>
-            }
-          </div>
 
           <div class="flex gap-3 pt-2">
             <button (click)="handleSave()"

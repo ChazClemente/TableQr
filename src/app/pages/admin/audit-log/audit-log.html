@@ -6,7 +6,7 @@
       <div>
         <h2 class="text-2xl font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">Audit Log</h2>
         <p class="text-xs mt-1" style="color: #9B7B5A">
-          Captures Supabase staff events, menu changes, and bill voids. Discount audit coverage awaits a persisted discount workflow.
+          Tracks staff activity, menu changes, and voided bills.
         </p>
       </div>
       <div class="flex gap-2">
@@ -33,13 +33,19 @@
     }
     @if (loading && !accessGranted) {
       <div class="rounded border p-8 text-center text-sm" style="background: #FFF8EE; border-color: #C4A882; color: #9B7B5A">
-        Loading Supabase audit log…
+        Loading audit log…
       </div>
     }
 
     @if (accessGranted) {
     
-
+@if (counts.critical > 0 && filterSev !== 'critical') {
+  <button (click)="toggleSev('critical')"
+    class="w-full mb-4 rounded border px-4 py-2 text-left text-sm font-bold"
+    style="background:#C0392B12; border-color:#C0392B50; color:#C0392B">
+    ⚠ {{ counts.critical }} critical event(s) need review. Click to view
+  </button>
+}
     <!-- Summary strip -->
     <div class="grid grid-cols-3 gap-3 mb-5">
       @for (s of summary; track s[0]) {
@@ -71,7 +77,25 @@
         <option value="all">All Users</option>
         @for (u of users; track u.id) { <option [value]="u.id">{{ u.name }}</option> }
       </select>
+
+       <button (click)="toggleSev('critical')"
+        class="text-xs px-3 py-1.5 rounded border font-bold transition-all"
+        style="border-color: #C0392B; font-family: Lato"
+        [style.background]="filterSev === 'critical' ? '#C0392B' : 'transparent'"
+        [style.color]="filterSev === 'critical' ? '#fff' : '#C0392B'">
+        🚨 Critical only ({{ count('critical') }})
+      </button>
+
+      @if (filterSev !== 'all' || filterAction !== 'all' || filterUser !== 'all' || search) {
+        <button (click)="clearFilters()"
+        class="text-xs px-3 py-1.5 rounded border transition-all hover:opacity-70"
+        style="border-color: #C4A882; color: #7A3B1E; background: #FFF8EE; font-family: Lato">
+        Clear
+      </button>
+      }
     </div>
+   
+
 
     @if (loading) {
       <p class="mb-2 text-xs" style="color: #9B7B5A">Refreshing audit events…</p>
@@ -94,15 +118,23 @@
         }
         @for (e of paginated; track e.id) {
           <div class="grid items-center px-4 py-2.5 text-sm"
-            style="grid-template-columns: 40px 2fr 1.5fr 3fr 100px"
-            [style.background]="e.severity !== 'info' ? sevStyle[e.severity].bg : 'transparent'">
+          style="grid-template-columns: 40px 2fr 1.5fr 3fr 100px"
+          [style.background]="e.severity === 'critical' ? '#C0392B18' : e.severity === 'warn' ? sevStyle.warn.bg : 'transparent'"
+          [style.border-left]="e.severity === 'critical' ? '4px solid #C0392B' : '4px solid transparent'">
             <span class="text-base">{{ actionMeta[e.action].icon }}</span>
             <div>
-              <p class="text-xs font-bold" style="font-family: 'Playfair Display', serif" [style.color]="sevStyle[e.severity].text">{{ actionMeta[e.action].label }}</p>
-              <p class="text-xs" style="color: #C4A882">{{ e.id }}</p>
+              <p class="text-xs font-bold" style="font-family: 'Playfair Display', serif" [style.color]="sevStyle[e.severity].text">
+                {{ actionMeta[e.action].label }}
+                @if (e.severity === 'critical') {
+                  <span class="ml-1 px-1.5 py-0.5 rounded text-white text-[10px]" style="background:#C0392B">CRITICAL</span>
+                }
+              </p>
+             
             </div>
             <span class="text-xs" style="color: #2C1810; font-family: Lato">{{ e.userName }}</span>
-            <span class="text-xs pr-2" style="color: #6B4C35; font-family: Lato">{{ e.detail }}</span>
+            <span class="text-xs pr-2" style="font-family: Lato"
+              [style.color]="e.severity === 'critical' ? '#C0392B' : '#6B4C35'"
+              [style.font-weight]="e.severity === 'critical' ? '700' : '400'">{{ e.detail }}</span>
             <span class="text-xs" style="color: #9B7B5A; font-family: Lato">{{ formatTime(e.at) }}</span>
           </div>
         }

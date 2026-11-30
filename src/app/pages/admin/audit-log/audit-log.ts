@@ -15,12 +15,12 @@ const ACTION_META: Record<AuditEventType, { label: string; icon: string; sev: Au
   staff_signed_out:     { label: 'Staff Sign-out',     icon: '🚪', sev: 'info' },
   staff_invited:        { label: 'Staff Invited',      icon: '✉️', sev: 'info' },
   staff_profile_updated:{ label: 'Profile Updated',    icon: '✏️', sev: 'info' },
-  staff_role_changed:   { label: 'Role Changed',       icon: '🛡', sev: 'warn' },
+  staff_role_changed:   { label: 'Role Changed',       icon: '🛡', sev: 'critical' },
   staff_activated:      { label: 'Account Activated',  icon: '🔓', sev: 'warn' },
-  staff_deactivated:    { label: 'Account Deactivated',icon: '🔒', sev: 'warn' },
+  staff_deactivated:    { label: 'Account Deactivated',icon: '🔒', sev: 'critical' },
   price_change:         { label: 'Price Change',       icon: '💰', sev: 'warn' },
   menu_add:             { label: 'Menu Item Added',    icon: '➕', sev: 'info' },
-  menu_delete:          { label: 'Menu Item Deleted',  icon: '🗑', sev: 'warn' },
+  menu_delete:          { label: 'Menu Item Deleted',  icon: '🗑', sev: 'critical' },
   bill_void:            { label: 'Bill Void',          icon: '❌', sev: 'critical' },
   discount_applied:     { label: 'Discount Applied',   icon: '🏷', sev: 'warn' },
 };
@@ -52,7 +52,7 @@ interface DisplayAuditEvent {
 export class AuditLog implements OnInit {
   private supabase = inject(SupabaseService);
   private cdr = inject(ChangeDetectorRef);
-
+private requestId = 0;
   actionMeta = ACTION_META;
   sevStyle = SEV_STYLE;
   allActions = ALL_ACTIONS;
@@ -84,18 +84,18 @@ export class AuditLog implements OnInit {
     try {
       const profile = await this.supabase.getCurrentStaffProfile();
       if (!profile) {
-        this.error = 'Sign in with a Supabase staff account to view audit events.';
+        this.error = 'Please sign in to view the audit log.';
         return;
       }
       if (!profile.active || profile.role !== 'admin') {
-        this.error = 'Audit events are available to active administrators only.';
+        this.error = 'Only active admins can view the audit log.';
         return;
       }
       this.accessGranted = true;
       this.users = await this.supabase.listStaffProfiles();
       await this.loadPage(0);
     } catch (error) {
-      this.error = this.errorMessage(error, 'Unable to load audit events.');
+      this.error = this.errorMessage(error, 'Could not load the audit log.');
     } finally {
       this.loading = false;
       this.cdr.markForCheck();
@@ -111,29 +111,39 @@ export class AuditLog implements OnInit {
     this.filterSev = this.filterSev === severity ? 'all' : severity;
     void this.loadPage(0);
   }
+  clearFilters() {
+  this.filterSev = 'all';
+  this.filterAction = 'all';
+  this.filterUser = 'all';
+  this.search = '';
+  void this.loadPage(0);
+}
 
-  async loadPage(page: number) {
-    if (!this.accessGranted) return;
-    this.page = page;
-    this.loading = true;
-    this.error = '';
-    try {
-      const result = await this.supabase.getAuditLogPage(this.page, PAGE_SIZE, {
+async loadPage(page: number) {
+  if (!this.accessGranted) return;
+  const myRequest = ++this.requestId;   // add
+  this.page = page;
+  this.loading = true;
+  this.error = '';
+  try {
+    const result = await this.supabase.getAuditLogPage(this.page, PAGE_SIZE, {
         severity: this.filterSev,
         eventType: this.filterAction,
         actorUserId: this.filterUser,
         search: this.search,
       });
-      this.events = result.events.map((event) => this.toDisplayEvent(event));
-      this.totalCount = result.totalCount;
-      this.counts = result.counts;
-    } catch (error) {
-      this.error = this.errorMessage(error, 'Unable to load audit events.');
-    } finally {
-      this.loading = false;
-      this.cdr.markForCheck();
-    }
+    if (myRequest !== this.requestId) return;   // add: ignore stale responses
+    this.events = result.events.map((event) => this.toDisplayEvent(event));
+    this.totalCount = result.totalCount;
+    this.counts = result.counts;
+  } catch (error) {
+    if (myRequest !== this.requestId) return;   // add
+    this.error = this.errorMessage(error, 'Could not load the audit log.');
+  } finally {
+    if (myRequest === this.requestId) this.loading = false;   // changed
+    this.cdr.markForCheck();
   }
+}
 
   formatTime(date: Date) {
     return date.toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -164,7 +174,7 @@ export class AuditLog implements OnInit {
       ].join('\r\n');
       downloadFile(csv, 'audit-log.csv', 'text/csv');
     } catch (error) {
-      this.error = this.errorMessage(error, 'Unable to export audit events.');
+      this.error = this.errorMessage(error, 'Could not export the audit log.');
     } finally {
       this.exporting = false;
       this.cdr.markForCheck();
@@ -172,15 +182,21 @@ export class AuditLog implements OnInit {
   }
 
   private toDisplayEvent(event: AuditEventRecord): DisplayAuditEvent {
+    const fieldLabels: Record<string, string> = {
+  display_name: 'Name',
+  username: 'Username',
+  role: 'Role',
+};
     const changes = Object.entries(event.details)
-      .filter((entry): entry is [string, { old: unknown; new: unknown }] =>
-        typeof entry[1] === 'object' && entry[1] !== null && 'old' in entry[1] && 'new' in entry[1])
-      .map(([field, values]) => `${field.replaceAll('_', ' ')}: ${String(values.old)} → ${String(values.new)}`);
+  .filter((entry): entry is [string, { old: unknown; new: unknown }] =>
+    typeof entry[1] === 'object' && entry[1] !== null && 'old' in entry[1] && 'new' in entry[1])
+  .filter(([field]) => field in fieldLabels)
+  .map(([field, values]) => `${fieldLabels[field]}: ${String(values.old)} → ${String(values.new)}`);
     return {
       id: event.id,
       action: event.eventType,
       userId: event.actorUserId,
-      userName: event.actorName,
+      userName: event.actorName === 'Unattributed database operation' ? 'System' : event.actorName,
       detail: changes.length ? `${event.summary} (${changes.join('; ')})` : event.summary,
       at: event.createdAt,
       severity: event.severity,

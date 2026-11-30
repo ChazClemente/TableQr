@@ -24,7 +24,6 @@ export const routes: Routes = [
       { path: 'home',      canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin/admin-home/admin-home').then(m => m.AdminHome) },
       { path: 'qr',        canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin-qr/admin-qr').then(m => m.AdminQr) },
       { path: 'menu',      canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin/menu-manager/menu-manager').then(m => m.MenuManager) },
-      { path: 'floor',     canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin/floor-map/floor-map').then(m => m.FloorMap) },
       { path: 'users',     canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin/user-management/user-management').then(m => m.UserManagement) },
       { path: 'audit',     canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin/audit-log/audit-log').then(m => m.AuditLog) },
       { path: 'analytics', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin/analytics/analytics').then(m => m.Analytics) },

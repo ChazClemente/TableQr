@@ -75,9 +75,9 @@ export class AdminLayout {
 
   kitchenNav = [
     { label: 'Kitchen Display',     link: '/admin/kds',          icon: '🍳' },
-    { label: 'Stock Control',       link: '/admin/stock',        icon: '📦' },
+    { label: 'Menu List & Availability',       link: '/admin/stock',        icon: '📦' },
     { label: 'Workload',            link: '/admin/workload',     icon: '📊' },
-    { label: 'Fire-Time Advisor',   link: '/admin/fire-time',    icon: '🔥' },
+    { label: 'Cooking Time Advisor',   link: '/admin/fire-time',    icon: '🔥' },
     { label: 'Substitution',        link: '/admin/substitution', icon: '🔄' },
   ];
 

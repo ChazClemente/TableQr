@@ -7,7 +7,7 @@
         Recipe Mapping
       </h2>
       <p class="text-xs mt-1" style="color: #9B7B5A">
-        Link each menu item to its raw ingredients and per-serving quantities. Stock is automatically deducted upon payment settlement.
+        Link each menu item to its raw ingredients and per-serving quantities. Stock is deducted automatically: QR orders when the kitchen starts preparing, POS orders at the cashier.
       </p>
     </div>
 
@@ -109,7 +109,7 @@
             <div class="flex items-start gap-2 px-3 py-2 rounded border mb-6" style="background: #F4ECD8; border-color: #E8D5B0">
               <span class="text-base">⚡</span>
               <p class="text-xs leading-relaxed" style="color: #6B4C35">
-                When a bill containing <strong>{{ item.name }}</strong> is settled, the system will automatically deduct these quantities from your live inventory.
+                When an order containing <strong>{{ item.name }}</strong> is sent to Preparing (QR) or settled at the cashier (POS), the system automatically deducts these quantities from your live inventory.
               </p>
             </div>
 
@@ -126,52 +126,75 @@
             @if (lines.length > 0 || editing) {
               <div class="space-y-2">
                 <div class="grid text-[10px] font-bold tracking-widest uppercase px-3 py-1"
-                  style="grid-template-columns: 2fr 1fr 1fr auto; color: #9B7B5A">
+                  style="grid-template-columns: 2fr 0.8fr 1.3fr 1.2fr 0.9fr auto; color: #9B7B5A">
                   <span>Ingredient</span>
                   <span>UOM</span>
                   <span>Qty / Serving</span>
+                  <span>In Stock</span>
+                  <span>Cost</span>
                   <span></span>
                 </div>
 
                 @for (line of displayLines; track $index; let idx = $index) {
                   @let ing = ingredient(line.ingredientId);
-                  <div class="grid items-center gap-3 px-3 py-2.5 rounded border transition-colors"
-                    [style.background]="editing ? '#FFF8EE' : '#F4ECD8'" 
-                    [style.border-color]="editing ? '#C4A882' : '#E8D5B0'"
-                    style="grid-template-columns: 2fr 1fr 1fr auto">
-                    
-                    @if (editing) {
-                      <select
-                        class="text-sm px-2 py-1.5 rounded border outline-none focus:ring-1"
-                        style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
-                        [(ngModel)]="line.ingredientId">
-                        @for (i of ingredients; track i.id) { <option [value]="i.id">{{ i.name }}</option> }
-                      </select>
-                    } @else {
-                      <span class="text-sm font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">
-                        {{ ing?.name ?? '—' }}
-                      </span>
-                    }
+                  @let ls = lineServings(line);
+                  <div>
+                    <div class="grid items-center gap-3 px-3 py-2.5 rounded border transition-colors"
+                      [style.background]="editing ? '#FFF8EE' : '#F4ECD8'"
+                      [style.border-color]="lineErrors[idx] ? '#C0392B' : (editing ? '#C4A882' : '#E8D5B0')"
+                      style="grid-template-columns: 2fr 0.8fr 1.3fr 1.2fr 0.9fr auto">
 
-                    <span class="text-xs font-mono font-bold" style="color: #5C2E0A">{{ ing?.uom ?? '—' }}</span>
-
-                    @if (editing) {
-                      <div class="flex items-center gap-2">
-                        <input type="number" step="0.001" min="0"
-                          class="text-sm px-2 py-1.5 rounded border outline-none w-24 text-right focus:ring-1"
+                      @if (editing) {
+                        <select
+                          class="text-sm px-2 py-1.5 rounded border outline-none focus:ring-1"
                           style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
-                          [(ngModel)]="line.qtyPerServing"
-                        />
-                        <span class="text-xs" style="color: #9B7B5A">{{ ing?.uom }}</span>
-                      </div>
-                    } @else {
-                      <span class="text-sm font-bold" style="color: #2C1810">{{ line.qtyPerServing }} <span class="font-normal text-xs" style="color: #9B7B5A">{{ ing?.uom }}</span></span>
-                    }
+                          [(ngModel)]="line.ingredientId">
+                          @for (i of optionsFor(idx); track i.id) { <option [value]="i.id">{{ i.name }}</option> }
+                        </select>
+                      } @else {
+                        <span class="text-sm font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">
+                          {{ ing?.name ?? '—' }}
+                        </span>
+                      }
 
-                    @if (editing) {
-                      <button (click)="removeLine(idx)"
-                        class="w-8 h-8 flex items-center justify-center rounded transition-colors hover:bg-red-50"
-                        style="color: #C0392B; border: 1px solid #C0392B30">×</button>
+                      <span class="text-xs font-mono font-bold" style="color: #5C2E0A">{{ ing?.uom ?? '—' }}</span>
+
+                      @if (editing) {
+                        <div class="flex items-center gap-2">
+                          <input type="number" step="0.001" min="0"
+                            class="text-sm px-2 py-1.5 rounded border outline-none w-24 text-right focus:ring-1"
+                            style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
+                            [(ngModel)]="line.qtyPerServing"
+                          />
+                          <span class="text-xs" style="color: #9B7B5A">{{ ing?.uom }}</span>
+                        </div>
+                      } @else {
+                        <span class="text-sm font-bold" style="color: #2C1810">{{ line.qtyPerServing }} <span class="font-normal text-xs" style="color: #9B7B5A">{{ ing?.uom }}</span></span>
+                      }
+
+                      <!-- In stock -->
+                      <div class="text-xs">
+                        <span class="font-bold" [style.color]="ls === 0 ? '#C0392B' : '#2C1810'">
+                          {{ ing?.currentStock ?? '—' }} {{ ing?.uom }}
+                        </span>
+                        @if (ls !== null) {
+                          <span class="block text-[10px]" [style.color]="ls === 0 ? '#C0392B' : '#9B7B5A'">~{{ ls }} servings</span>
+                        }
+                      </div>
+
+                      <!-- Cost -->
+                      <span class="text-sm font-bold" style="color: #7A3B1E">₱{{ lineCost(line).toFixed(2) }}</span>
+
+                      @if (editing) {
+                        <button (click)="removeLine(idx)"
+                          class="w-8 h-8 flex items-center justify-center rounded transition-colors hover:bg-red-50"
+                          style="color: #C0392B; border: 1px solid #C0392B30">×</button>
+                      } @else {
+                        <span></span>
+                      }
+                    </div>
+                    @if (lineErrors[idx]) {
+                      <p class="text-[10px] mt-1 px-1" style="color: #C0392B" role="alert">{{ lineErrors[idx] }}</p>
                     }
                   </div>
                 }
@@ -188,6 +211,7 @@
 
             <!-- Cost Summary Panel -->
             @if (lines.length > 0) {
+              @let info = servingsInfo;
               <div class="mt-8 pt-5 border-t grid grid-cols-3 gap-4" style="border-color: #E8D5B0">
                 <div class="p-3 rounded border" style="background: #F4ECD8; border-color: #E8D5B0">
                   <p class="text-[10px] font-bold uppercase tracking-wider mb-1" style="color: #9B7B5A">Est. Cost / Serving</p>
@@ -201,16 +225,49 @@
                 </div>
                 <div class="p-3 rounded border" style="background: #F4ECD8; border-color: #E8D5B0">
                   <p class="text-[10px] font-bold uppercase tracking-wider mb-1" style="color: #9B7B5A">Food Cost %</p>
-                  <p class="text-xl font-bold" style="font-family: 'Playfair Display', serif" 
+                  <p class="text-xl font-bold" style="font-family: 'Playfair Display', serif"
                      [style.color]="foodCostPct > 40 ? '#C0392B' : '#4A7C59'">
                     {{ foodCostPct.toFixed(1) }}%
                   </p>
+                </div>
+                <div class="p-3 rounded border" style="background: #F4ECD8; border-color: #E8D5B0">
+                  <p class="text-[10px] font-bold uppercase tracking-wider mb-1" style="color: #9B7B5A">Gross Profit / Serving</p>
+                  <p class="text-xl font-bold" style="font-family: 'Playfair Display', serif"
+                     [style.color]="grossProfit < 0 ? '#C0392B' : '#4A7C59'">
+                    ₱{{ grossProfit.toFixed(2) }}
+                  </p>
+                </div>
+                <div class="p-3 rounded border" style="background: #F4ECD8; border-color: #E8D5B0">
+                  <p class="text-[10px] font-bold uppercase tracking-wider mb-1" style="color: #9B7B5A">
+                    Suggested Price @ <input type="number" min="1" max="100" [(ngModel)]="targetPct"
+                      class="w-12 text-[10px] px-1 py-0.5 rounded border outline-none text-center"
+                      style="border-color: #C4A882; background: #FFF8EE; color: #2C1810" />% cost
+                  </p>
+                  <p class="text-xl font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">
+                    {{ suggestedPrice > 0 ? '₱' + suggestedPrice : '—' }}
+                  </p>
+                  @if (suggestedPrice > 0 && item.price < suggestedPrice) {
+                    <p class="text-[10px] mt-0.5" style="color: #C0392B">Current price is below this.</p>
+                  }
+                </div>
+                <div class="p-3 rounded border" style="background: #F4ECD8; border-color: #E8D5B0">
+                  <p class="text-[10px] font-bold uppercase tracking-wider mb-1" style="color: #9B7B5A">Servings Available</p>
+                  <p class="text-xl font-bold" style="font-family: 'Playfair Display', serif"
+                     [style.color]="info && info.servings === 0 ? '#C0392B' : '#2C1810'">
+                    {{ info ? '~' + info.servings : '—' }}
+                  </p>
+                  @if (info) {
+                    <p class="text-[10px] mt-0.5" style="color: #9B7B5A">Limited by {{ info.limiting }}</p>
+                  }
                 </div>
               </div>
             }
           </div>
 
           <!-- Sticky Footer Actions -->
+          @if (editing && saveError) {
+            <p class="px-6 py-2 text-xs border-t flex-shrink-0" style="border-color: #E8D5B0; background: #C0392B12; color: #C0392B" role="alert">{{ saveError }}</p>
+          }
           @if (editing) {
             <div class="flex gap-3 px-6 py-4 border-t flex-shrink-0" style="border-color: #E8D5B0; background: #F4ECD8">
               <button (click)="cancel()"

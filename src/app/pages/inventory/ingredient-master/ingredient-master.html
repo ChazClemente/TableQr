@@ -38,20 +38,25 @@
       </select>
     </div>
 
-    <!-- Summary stats -->
+    <!-- Summary stats (click to filter) -->
     <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-5">
-      <!-- All Counter -->
-      <div class="rounded border px-4 py-3 text-center" style="background: #F4ECD8; border-color: #E8D5B0">
+      <button type="button" (click)="statusFilter = 'All'"
+        class="rounded border px-4 py-3 text-center transition-all hover:opacity-90"
+        style="background: #F4ECD8"
+        [style.border-color]="statusFilter === 'All' ? '#7A3B1E' : '#E8D5B0'"
+        [style.box-shadow]="statusFilter === 'All' ? '0 0 0 2px #7A3B1E40' : 'none'">
         <p class="text-2xl font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">{{ ingredients.length }}</p>
         <p class="text-xs mt-0.5 font-bold uppercase tracking-wider" style="color: #9B7B5A">Total Items</p>
-      </div>
-      <!-- Status Counters -->
+      </button>
       @for (s of statuses; track s) {
-        <div class="rounded border px-4 py-3 text-center"
-          [style.background]="statusColor[s].bg" [style.border-color]="statusColor[s].border">
+        <button type="button" (click)="toggleStatus(s)"
+          class="rounded border px-4 py-3 text-center transition-all hover:opacity-90"
+          [style.background]="statusColor[s].bg"
+          [style.border-color]="statusFilter === s ? statusColor[s].text : statusColor[s].border"
+          [style.box-shadow]="statusFilter === s ? '0 0 0 2px ' + statusColor[s].border : 'none'">
           <p class="text-2xl font-bold" style="font-family: 'Playfair Display', serif" [style.color]="statusColor[s].text">{{ count(s) }}</p>
           <p class="text-xs mt-0.5 font-bold uppercase tracking-wider" [style.color]="statusColor[s].text">{{ s }}</p>
-        </div>
+        </button>
       }
     </div>
 
@@ -59,7 +64,7 @@
     <div class="rounded border overflow-x-auto shadow-sm" style="background: #FFF8EE; border-color: #C4A882">
       <div class="min-w-[800px]">
         <div class="grid text-xs font-bold tracking-widest uppercase px-4 py-3 border-b"
-          style="grid-template-columns: 2.5fr 1fr 1fr 1fr 1.5fr 80px; color: #9B7B5A; border-color: #E8D5B0; background: #F4ECD8">
+          style="grid-template-columns: 2.5fr 1fr 1fr 1fr 1.5fr 170px; color: #9B7B5A; border-color: #E8D5B0; background: #F4ECD8">
           <span>Ingredient</span>
           <span>Category</span>
           <span>Cost / UOM</span>
@@ -73,12 +78,11 @@
             @let status = stockStatus(ing);
             @let sc = statusColor[status];
             <div class="grid items-center px-4 py-3 text-sm hover:bg-amber-50 transition-colors"
-              style="grid-template-columns: 2.5fr 1fr 1fr 1fr 1.5fr 80px">
+              style="grid-template-columns: 2.5fr 1fr 1fr 1fr 1.5fr 170px">
               
               <!-- Name & ID -->
               <div>
                 <p class="font-bold text-base" style="font-family: 'Playfair Display', serif; color: #2C1810">{{ ing.name }}</p>
-                <p class="text-xs font-mono" style="color: #C4A882">{{ ing.id }}</p>
               </div>
 
               <!-- Category -->
@@ -112,14 +116,30 @@
                   Reorder: <span class="font-mono">{{ing.reorderPoint}}</span> · 
                   Qty: <span class="font-mono">{{ing.reorderQty}}</span>
                 </p>
+                @let onOrder = onOrderFor(ing.id);
+                @if (onOrder) {
+                  <p class="text-[10px] mt-1 font-bold" style="color: #2C6080">
+                    On order: {{ onOrder.qty }} {{ ing.uom }} ({{ onOrder.pos.join(', ') }})
+                  </p>
+                }
               </div>
 
               <!-- Actions -->
               <div class="text-right">
-                <button (click)="openEdit(ing)"
-                  class="text-xs px-3 py-1.5 rounded border transition-colors hover:bg-[#7A3B1E] hover:text-white"
-                  style="border-color: #C4A882; color: #7A3B1E; font-family: Lato; font-weight: 600">
-                  Edit
+                <div class="flex gap-1.5 justify-end">
+                  <button (click)="openEdit(ing)"
+                    class="text-xs px-3 py-1.5 rounded border transition-colors hover:bg-[#7A3B1E] hover:text-white"
+                    style="border-color: #C4A882; color: #7A3B1E; font-family: Lato; font-weight: 600">
+                    Edit
+                  </button>
+                  <button (click)="openAdjust(ing)"
+                    class="text-xs px-3 py-1.5 rounded border transition-colors hover:bg-[#7A3B1E] hover:text-white"
+                    style="border-color: #C4A882; color: #7A3B1E; font-family: Lato; font-weight: 600">
+                    Adjust
+                  </button>
+                </div>
+                <button type="button" (click)="historyIng = ing" class="text-[10px] mt-1 underline" style="color: #9B7B5A">
+                  History ({{ adjustmentsFor(ing.id).length }})
                 </button>
               </div>
             </div>
@@ -162,6 +182,9 @@
                     style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
                     placeholder="e.g. Pork Belly (Liempo)"
                     [(ngModel)]="form.name" />
+                  @if (errors['name']) {
+                    <p class="text-[10px] mt-1" style="color: #C0392B" role="alert">{{ errors['name'] }}</p>
+                  }
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -197,6 +220,9 @@
                     <input type="number" class="w-full text-sm px-3 py-2 rounded border outline-none"
                       style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
                       [(ngModel)]="form.unitCost" />
+                  @if (errors['unitCost']) {
+                    <p class="text-[10px] mt-1" style="color: #C0392B" role="alert">{{ errors['unitCost'] }}</p>
+                  }
                   </div>
                 </div>
               </div>
@@ -212,8 +238,14 @@
                   <label class="text-xs font-bold block mb-1" style="color: #9B7B5A">Current Stock</label>
                   <input type="number" class="w-full text-sm px-3 py-2 rounded border outline-none font-bold"
                     style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
+                    [disabled]="!!editId"
                     [(ngModel)]="form.currentStock" />
-                  <p class="text-[10px] mt-1" style="color: #C4A882">What is currently on the shelf right now.</p>
+                  <p class="text-[10px] mt-1" style="color: #C4A882">
+                    {{ editId ? 'To change stock, close this form and use Adjust so the reason is logged.' : 'What is currently on the shelf right now.' }}
+                  </p>
+                  @if (errors['currentStock']) {
+                    <p class="text-[10px] mt-1" style="color: #C0392B" role="alert">{{ errors['currentStock'] }}</p>
+                  }
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -223,6 +255,9 @@
                       style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
                       [(ngModel)]="form.safetyStock" />
                     <p class="text-[10px] mt-1" style="color: #C4A882">Triggers "Critical" alert.</p>
+                  @if (errors['safetyStock']) {
+                    <p class="text-[10px] mt-1" style="color: #C0392B" role="alert">{{ errors['safetyStock'] }}</p>
+                  }
                   </div>
                   <div>
                     <label class="text-xs font-bold block mb-1" style="color: #9B7B5A">Reorder Point</label>
@@ -230,6 +265,9 @@
                       style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
                       [(ngModel)]="form.reorderPoint" />
                     <p class="text-[10px] mt-1" style="color: #C4A882">Triggers "Low" warning.</p>
+                  @if (errors['reorderPoint']) {
+                    <p class="text-[10px] mt-1" style="color: #C0392B" role="alert">{{ errors['reorderPoint'] }}</p>
+                  }
                   </div>
                 </div>
 
@@ -239,6 +277,9 @@
                     style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
                     [(ngModel)]="form.reorderQty" />
                   <p class="text-[10px] mt-1" style="color: #C4A882">Suggested amount to buy when ordering.</p>
+                  @if (errors['reorderQty']) {
+                    <p class="text-[10px] mt-1" style="color: #C0392B" role="alert">{{ errors['reorderQty'] }}</p>
+                  }
                 </div>
               </div>
             </div>
@@ -259,6 +300,79 @@
             </button>
           </div>
           
+        </div>
+      </div>
+    }
+
+    <!-- Adjust stock modal -->
+    @if (adjustIng; as ing) {
+      <div class="fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(44,24,16,0.6)">
+        <div class="rounded-lg px-6 py-6 max-w-sm w-full mx-4 shadow-2xl" style="background: #FFF8EE; border: 1px solid #C4A882">
+          <p class="font-bold mb-1" style="font-family: 'Playfair Display', serif; color: #2C1810">Adjust Stock · {{ ing.name }}</p>
+          <p class="text-xs mb-4" style="color: #9B7B5A">Current stock: <span class="font-mono">{{ ing.currentStock }} {{ ing.uom }}</span></p>
+
+          <label class="text-xs font-bold block mb-1" style="color: #9B7B5A">New stock count ({{ ing.uom }})</label>
+          <input type="number" min="0" class="w-full text-sm px-3 py-2 rounded border outline-none mb-1"
+            style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
+            [(ngModel)]="adjustNewStock" />
+          <p class="text-[10px] mb-3" [style.color]="adjustDelta < 0 ? '#C0392B' : '#4A7C59'">
+            Change: {{ adjustDelta > 0 ? '+' : '' }}{{ adjustDelta }} {{ ing.uom }}
+          </p>
+
+          <label class="text-xs font-bold block mb-1" style="color: #9B7B5A">Reason</label>
+          <select class="w-full text-sm px-3 py-2 rounded border outline-none mb-3"
+            style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
+            [(ngModel)]="adjustReason">
+            @for (r of reasons; track r) { <option [value]="r">{{ r }}</option> }
+          </select>
+
+          <label class="text-xs font-bold block mb-1" style="color: #9B7B5A">Note (optional)</label>
+          <textarea rows="2" class="w-full text-sm px-3 py-2 rounded border outline-none resize-none mb-2"
+            style="border-color: #C4A882; background: #F4ECD8; color: #2C1810; font-family: Lato"
+            [(ngModel)]="adjustNote"></textarea>
+
+          @if (adjustError) {
+            <p class="text-xs mb-2" style="color: #C0392B" role="alert">{{ adjustError }}</p>
+          }
+          <div class="flex gap-3 mt-3">
+            <button (click)="saveAdjust()"
+              class="flex-1 py-2 text-sm font-bold rounded"
+              style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
+              Save Adjustment
+            </button>
+            <button (click)="adjustIng = null"
+              class="flex-1 py-2 text-sm rounded border"
+              style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Adjustment history modal -->
+    @if (historyIng; as ing) {
+      <div class="fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(44,24,16,0.6)" (click)="historyIng = null">
+        <div class="rounded-lg px-6 py-6 max-w-md w-full mx-4 shadow-2xl max-h-[80vh] overflow-y-auto"
+          style="background: #FFF8EE; border: 1px solid #C4A882" (click)="$event.stopPropagation()">
+          <div class="flex items-center justify-between mb-3">
+            <p class="font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">Adjustment History · {{ ing.name }}</p>
+            <button (click)="historyIng = null" class="text-xl leading-none" style="color: #9B7B5A">×</button>
+          </div>
+          @for (a of adjustmentsFor(ing.id); track a.id) {
+            <div class="border-t py-2 text-xs" style="border-color: #E8D5B0">
+              <div class="flex justify-between">
+                <span class="font-bold" style="color: #2C1810">{{ a.reason }}</span>
+                <span class="font-mono" [style.color]="a.after < a.before ? '#C0392B' : '#4A7C59'">
+                  {{ a.before }} → {{ a.after }} {{ ing.uom }}
+                </span>
+              </div>
+              <p style="color: #9B7B5A">{{ a.createdAt.toLocaleString() }}</p>
+              @if (a.note) { <p style="color: #6B4C35">{{ a.note }}</p> }
+            </div>
+          } @empty {
+            <p class="text-xs text-center py-6" style="color: #9B7B5A">No adjustments recorded yet.</p>
+          }
         </div>
       </div>
     }

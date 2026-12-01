@@ -197,8 +197,18 @@ const seedPurchaseOrders: PurchaseOrder[] = [
   },
 ];
 
-// ─── Store (Angular service) ──────────────────────────────────────────────────
+export type AdjustmentReason = 'Waste' | 'Spoilage' | 'Count correction' | 'Other';
 
+export interface StockAdjustment {
+  id: string;
+  ingredientId: string;
+  before: number;
+  after: number;
+  reason: AdjustmentReason;
+  note: string;
+  createdAt: Date;
+}
+// ─── Store (Angular service) ──────────────────────────────────────────────────
 export function stockStatus(ing: Ingredient): StockStatus {
   if (ing.currentStock <= ing.safetyStock) return 'Critical';
   if (ing.currentStock <= ing.reorderPoint) return 'Low';
@@ -220,6 +230,7 @@ export class InventoryStore {
   readonly recipeMappings = signal<RecipeMapping[]>([]);
   readonly varianceRecords = signal<VarianceRecord[]>([]);
   readonly purchaseOrders = signal<PurchaseOrder[]>(seedPurchaseOrders);
+  readonly stockAdjustments = signal<StockAdjustment[]>([]);
   readonly tolerances = signal<Record<string, number>>({ ...DEFAULT_TOLERANCES });
 
   private deductionLog: DeductionLogEntry[] = [];
@@ -230,6 +241,7 @@ export class InventoryStore {
     this.loadIngredients();
     this.loadRecipeMappings();
     this.loadVarianceRecords();
+    this.loadStockAdjustments();
   }
 
   // ─── LOAD DATA FROM SUPABASE ───
@@ -297,7 +309,56 @@ export class InventoryStore {
   }
 
   // ─── SAVE DATA TO SUPABASE ───
+  async loadStockAdjustments() {
+    const { data, error } = await this.sb
+      .from('stock_adjustment')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error || !data) return;
+    this.stockAdjustments.set(
+      data.map((r: any) => ({
+        id: String(r.id),
+        ingredientId: r.ingredient_id,
+        before: Number(r.before_qty),
+        after: Number(r.after_qty),
+        reason: r.reason as AdjustmentReason,
+        note: r.note ?? '',
+        createdAt: new Date(r.created_at),
+      })),
+    );
+  }
 
+  /** Manual stock change with a reason. Updates the ingredient and writes an adjustment log entry. */
+  async adjustStock(ingredientId: string, newStock: number, reason: AdjustmentReason, note: string) {
+    const ing = this.ingredients().find(i => i.id === ingredientId);
+    if (!ing) return;
+    const before = ing.currentStock;
+
+    this.ingredients.update(list =>
+      list.map(i => (i.id === ingredientId ? { ...i, currentStock: newStock } : i)),
+    );
+    await this.sb.from('ingredients').update({ current_stock: newStock }).eq('id', ingredientId);
+
+    const { data } = await this.sb
+      .from('stock_adjustment')
+      .insert({ ingredient_id: ingredientId, before_qty: before, after_qty: newStock, reason, note })
+      .select()
+      .single();
+
+    this.stockAdjustments.update(list => [
+      {
+        id: String(data?.id ?? Date.now()),
+        ingredientId,
+        before,
+        after: newStock,
+        reason,
+        note,
+        createdAt: new Date(data?.created_at ?? Date.now()),
+      },
+      ...list,
+    ]);
+  }
   async saveIngredient(ing: Ingredient) {
     this.ingredients.update(list => {
       const exists = list.some(i => i.id === ing.id);

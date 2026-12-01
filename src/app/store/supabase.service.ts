@@ -81,6 +81,8 @@ export interface StaffProfile {
   role: StaffRole;
   active: boolean;
   createdAt: Date;
+  lastSignInAt?: Date | null;
+  pending?: boolean;
 }
 
 export interface AnalyticsSampleOrder {
@@ -222,13 +224,30 @@ export class SupabaseService {
   }
 
   async listStaffProfiles(): Promise<StaffProfile[]> {
-    const { data, error } = await this.client
-      .from('profiles')
-      .select('user_id,display_name,email,username,role,is_active,created_at')
-      .order('created_at', { ascending: false })
-      .returns<StaffProfileRow[]>();
+    const [{ data, error }, lastSignIns, pendingInvites] = await Promise.all([
+      this.client
+        .from('profiles')
+        .select('user_id,display_name,email,username,role,is_active,created_at')
+        .order('created_at', { ascending: false })
+        .returns<StaffProfileRow[]>(),
+      this.client.rpc('staff_last_sign_ins'),
+      this.client.rpc('pending_staff_invites'),
+    ]);
     if (error) throw error;
-    return data.map((row) => this.toStaffProfile(row));
+
+    // These two lookups are extras; the list still works if they fail.
+    const lastSeen = new Map<string, Date>(
+      ((lastSignIns.data ?? []) as { user_id: string; last_sign_in: string }[])
+        .map((row) => [row.user_id, new Date(row.last_sign_in)]),
+    );
+    const pending = new Set<string>(
+      ((pendingInvites.data ?? []) as { user_id: string }[]).map((row) => row.user_id),
+    );
+    return data.map((row) => ({
+      ...this.toStaffProfile(row),
+      lastSignInAt: lastSeen.get(row.user_id) ?? null,
+      pending: pending.has(row.user_id),
+    }));
   }
 
   async updateStaffProfile(
@@ -251,16 +270,41 @@ export class SupabaseService {
     const { data: sessionData, error: sessionError } = await this.client.auth.getSession();
     if (sessionError) throw sessionError;
     if (!sessionData.session) {
-      throw new Error('Sign in with an active administrator account before inviting staff.');
+      throw new Error('Please sign in as an admin to invite staff.');
     }
 
     const { data, error } = await this.client.functions.invoke<{ user: InvitedStaffUser }>(
       'admin-invite-user',
       { body: input },
     );
-    if (error) throw error;
-    if (!data?.user) throw new Error('The invitation completed without returning a staff profile.');
+    if (error) throw await this.functionError(error, 'Could not send the invitation.');
+    if (!data?.user) throw new Error('The invitation was not completed. Please try again.');
     return data.user;
+  }
+
+  async inviteOtpPending(): Promise<boolean> {
+    const { data, error } = await this.client.rpc('my_invite_pending');
+    if (error) throw error;
+    return data === true;
+  }
+
+  async verifyInviteOtp(code: string): Promise<void> {
+    const { error } = await this.client.functions.invoke('verify-invite-otp', { body: { code } });
+    if (error) throw await this.functionError(error, 'Could not check the code. Please try again.');
+  }
+
+  // Edge function errors arrive as a generic message; this pulls out the real one.
+  private async functionError(error: unknown, fallback: string): Promise<Error> {
+    const response = (error as { context?: Response } | null)?.context;
+    if (response && typeof response.json === 'function') {
+      try {
+        const body = await response.json();
+        if (typeof body?.error === 'string') return new Error(body.error);
+      } catch {
+        // fall through to the fallback message
+      }
+    }
+    return new Error(fallback);
   }
 
   async getAuditLogPage(

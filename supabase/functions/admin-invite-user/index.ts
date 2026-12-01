@@ -14,6 +14,18 @@ function jsonResponse(status: number, body: Record<string, unknown>, origin?: st
   return new Response(status === 204 ? null : JSON.stringify(body), { status, headers });
 }
 
+function generateCode(): string {
+  const n = new Uint32Array(1);
+  crypto.getRandomValues(n);
+  return String(n[0] % 1_000_000).padStart(6, '0');
+}
+
+async function hashCode(userId: string, code: string): Promise<string> {
+  const data = new TextEncoder().encode(`${userId}:${code}`);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 Deno.serve(async (request) => {
   const origin = request.headers.get('origin') ?? undefined;
   const configuredOrigin = Deno.env.get('APP_ALLOWED_ORIGIN');
@@ -118,22 +130,40 @@ Deno.serve(async (request) => {
     return jsonResponse(409, { error: 'That username is already in use.' }, origin);
   }
 
+  // The code is passed in user metadata only so the invite email template can show it
+  // ({{ .Data.invite_code }}). It is removed again right after the email is sent.
+  const inviteCode = generateCode();
   const { data: inviteData, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(
     email,
-    { data: { display_name: displayName, username } },
+    { data: { display_name: displayName, username, invite_code: inviteCode } },
   );
   if (inviteError || !inviteData.user) {
     console.error('Failed to invite staff user:', inviteError?.message ?? 'No user returned.');
     return jsonResponse(400, { error: 'Could not invite this user. Check the email and try again.' }, origin);
   }
 
+  // The account stays inactive until the invited person enters the code (see verify-invite-otp).
   const { error: profileError } = await adminClient
     .from('profiles')
-    .update({ display_name: displayName, username, role, is_active: true })
+    .update({ display_name: displayName, username, role, is_active: false })
     .eq('user_id', inviteData.user.id);
 
-  if (profileError) {
-    console.error('Failed to assign invited user profile:', profileError.message);
+  const { error: otpError } = profileError ? { error: null } : await adminClient
+    .from('staff_invite_otp')
+    .insert({
+      user_id: inviteData.user.id,
+      code_hash: await hashCode(inviteData.user.id, inviteCode),
+      expires_at: new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString(),
+    });
+
+  const { error: scrubError } = profileError || otpError ? { error: null } : await adminClient.auth.admin
+    .updateUserById(inviteData.user.id, { user_metadata: { display_name: displayName, username } });
+
+  if (profileError || otpError || scrubError) {
+    console.error(
+      'Failed to finish invited user setup:',
+      profileError?.message ?? otpError?.message ?? scrubError?.message,
+    );
     const { error: rollbackError } = await adminClient.auth.admin.deleteUser(inviteData.user.id);
     if (rollbackError) {
       console.error('Failed to roll back incomplete invited user:', rollbackError.message);
@@ -148,7 +178,7 @@ Deno.serve(async (request) => {
     subject_user_id: inviteData.user.id,
     subject_name: displayName,
     summary: `Invited ${displayName} as ${role}`,
-    details: { role, username },
+    details: { role, username, otp_required: true },
     severity: 'info',
   });
 
@@ -173,7 +203,7 @@ Deno.serve(async (request) => {
       displayName,
       username,
       role,
-      isActive: true,
+      isActive: false,
     },
   }, origin);
 });

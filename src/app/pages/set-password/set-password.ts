@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { SupabaseService } from '../../store/supabase.service';
 import { HOME_BY_ROLE } from '../../guards/role.guard';
 
-type State = 'checking' | 'ready' | 'invalid' | 'saving';
+type State = 'checking' | 'otp' | 'ready' | 'invalid' | 'saving';
 
 @Component({
   selector: 'app-set-password',
@@ -31,6 +31,25 @@ type State = 'checking' | 'ready' | 'invalid' | 'saving';
             </p>
             <button (click)="goLogin()" class="w-full mt-4 py-2.5 text-sm rounded border"
               style="border-color: #C4A882; color: #7A3B1E; font-family: Lato">Go to login</button>
+          }
+          @case ('otp') {
+            <p class="text-xs mb-4 text-center" style="color: #6B4C35">
+              Enter the 6-digit code from your invitation email to continue.
+            </p>
+            <form (ngSubmit)="verify()" class="space-y-3">
+              <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"
+                maxlength="6" placeholder="000000" (input)="onCodeInput($event)"
+                class="w-full text-lg text-center px-3 py-2 rounded border outline-none"
+                style="border-color: #C4A882; background: #FFF8EE; color: #2C1810; font-family: Lato; letter-spacing: 0.5em" />
+              @if (error()) {
+                <p class="text-xs" style="color: #C0392B">{{ error() }}</p>
+              }
+              <button type="submit" [disabled]="verifying() || code().length !== 6"
+                class="w-full py-2.5 text-sm font-bold rounded hover:opacity-90 disabled:opacity-60"
+                style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
+                {{ verifying() ? 'Checking...' : 'Verify code' }}
+              </button>
+            </form>
           }
           @default {
             <p class="text-xs mb-4 text-center" style="color: #6B4C35">
@@ -67,6 +86,8 @@ export class SetPassword implements OnInit, OnDestroy {
   state = signal<State>('checking');
   email = signal('');
   error = signal('');
+  code = signal('');
+  verifying = signal(false);
   password = '';
   confirm = '';
 
@@ -95,13 +116,44 @@ export class SetPassword implements OnInit, OnDestroy {
     if (this.timer) clearTimeout(this.timer);
   }
 
-  private ready(email?: string | null) {
+  private async ready(email?: string | null) {
     if (this.timer) clearTimeout(this.timer);
+    if (this.state() !== 'checking') return;
     this.email.set(email ?? '');
-    if (this.state() === 'checking') this.state.set('ready');
+    try {
+      // New invitations must enter their code before choosing a password.
+      this.state.set((await this.supabase.inviteOtpPending()) ? 'otp' : 'ready');
+    } catch {
+      // The server still blocks inactive accounts, so it is safe to continue.
+      this.state.set('ready');
+    }
+  }
+
+  onCodeInput(event: Event) {
+    const input = event.target as HTMLInputElement;
+    input.value = input.value.replace(/\D/g, '');
+    this.code.set(input.value);
+  }
+
+  async verify() {
+    this.error.set('');
+    if (this.code().length !== 6) {
+      this.error.set('Enter the 6-digit code.');
+      return;
+    }
+    this.verifying.set(true);
+    try {
+      await this.supabase.verifyInviteOtp(this.code());
+      this.state.set('ready');
+    } catch (error) {
+      this.error.set(error instanceof Error ? error.message : 'Could not check the code. Please try again.');
+    } finally {
+      this.verifying.set(false);
+    }
   }
 
   async save() {
+    if (this.state() !== 'ready') return;
     this.error.set('');
     if (this.password.length < 8) {
       this.error.set('Password must be at least 8 characters.');

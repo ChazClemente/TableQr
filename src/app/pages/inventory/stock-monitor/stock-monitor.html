@@ -1,78 +1,52 @@
 <app-staff-layout subtitle="INVENTORY MANAGEMENT" [nav]="nav" navClass="w-48" mainClass="p-6 md:p-8">
   <div class="max-w-6xl mx-auto">
-    
+
     <!-- Header -->
-    <div class="mb-6">
-      <h2 class="text-2xl font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">Stock Monitor</h2>
-      <p class="text-xs mt-1" style="color: #9B7B5A">
-        Real-time inventory levels against safety stock and alert thresholds. Low and Critical
-        ingredients are prepared for reordering automatically, and nothing is ordered until staff confirm.
-      </p>
+    <div class="mb-6 flex items-start justify-between gap-4 flex-wrap">
+      <div>
+        <h2 class="text-2xl font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">Stock Monitor</h2>
+        <p class="text-xs mt-1" style="color: #9B7B5A">
+          See what is in stock and what needs reordering. The most urgent ingredients are shown first.
+          Nothing is ordered until you confirm.
+        </p>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="text-[11px]" style="color: #9B7B5A">
+          Updated {{ lastUpdated().toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }) }}
+          · updates automatically
+        </span>
+      </div>
     </div>
 
-    <!-- Automatic reorder suggestion banner -->
+    <!-- Reorder banner -->
     @if (suggestions().length > 0) {
       <div class="rounded border px-5 py-4 mb-5 flex items-center justify-between flex-wrap gap-4 shadow-sm" style="background: #FFF8EE; border-color: #C4A882">
         <div>
           <p class="text-sm font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">
-            ⚡ {{ suggestions().length }} ingredient{{ suggestions().length > 1 ? 's are' : ' is' }} ready to reorder
-            @if (suggestionCritical() > 0) {
-              <span class="ml-2 text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full font-bold" style="background: #C0392B15; color: #C0392B">
-                {{ suggestionCritical() }} critical
-              </span>
-            }
+            ⚡ {{ suggestions().length }} ingredient{{ suggestions().length > 1 ? 's need' : ' needs' }} reordering
           </p>
           <p class="text-xs mt-1" style="color: #6B4C35">
             {{ names(suggestions()) }}
           </p>
           <p class="text-[11px] mt-0.5" style="color: #9B7B5A">
-            Review the suggested quantities and confirm before any purchase order is created.
-            @if (alreadyOrdered() > 0) {
-              {{ alreadyOrdered() }} other low item(s) are already on order.
-            }
+            Check the suggested amounts first. Nothing is ordered until you confirm.
           </p>
         </div>
         <button (click)="openReview()" class="px-4 py-2 text-sm font-bold rounded shadow-sm hover:opacity-90 transition-all" style="background: #7A3B1E; color: #FFF8EE; font-family: Lato">
-          Review & Order
+          Review all
         </button>
       </div>
     } @else if (alreadyOrdered() > 0) {
       <div class="rounded border px-5 py-4 mb-5 shadow-sm" style="background: #FFF8EE; border-color: #C4A882">
         <p class="text-sm font-bold" style="font-family: 'Playfair Display', serif; color: #4A7C59">
-          ✓ All low stock is already on order
+          ✓ Everything that is running low has been ordered
         </p>
         <p class="text-xs mt-1" style="color: #9B7B5A">
-          {{ alreadyOrdered() }} ingredient(s) are waiting for delivery. 
-          <a routerLink="/purchase-orders" class="underline font-bold" style="color: #7A3B1E">View purchase orders</a>
+          {{ alreadyOrdered() }} ingredient(s) are waiting for delivery.
+          <a routerLink="/inventory/purchase-orders" class="underline font-bold" style="color: #7A3B1E">View purchase orders</a>
         </p>
       </div>
     }
-
-    <!-- Alert banners -->
-    <div class="space-y-3 mb-6">
-      @if (criticals().length > 0) {
-        <div class="flex items-start gap-3 p-4 rounded border shadow-sm" style="background: #FFF8EE; border-color: #C0392B40">
-          <span class="text-xl">🔴</span>
-          <div>
-            <p class="text-sm font-bold" style="color: #C0392B">
-              {{ criticals().length }} item{{ criticals().length > 1 ? 's' : '' }} at Critical level
-            </p>
-            <p class="text-xs mt-0.5" style="color: #6B4C35">{{ names(criticals()) }}</p>
-          </div>
-        </div>
-      }
-      @if (lows().length > 0) {
-        <div class="flex items-start gap-3 p-4 rounded border shadow-sm" style="background: #FFF8EE; border-color: #D4A84350">
-          <span class="text-xl">⚠️</span>
-          <div>
-            <p class="text-sm font-bold" style="color: #8B6914">
-              {{ lows().length }} item{{ lows().length > 1 ? 's' : '' }} approaching alert level
-            </p>
-            <p class="text-xs mt-0.5" style="color: #6B4C35">{{ names(lows()) }}</p>
-          </div>
-        </div>
-      }
-    </div>
 
     <!-- Search & filters -->
     <div class="flex flex-col sm:flex-row gap-3 mb-4">
@@ -80,17 +54,17 @@
         <span class="absolute left-3 top-2.5 text-xs" style="color: #C4A882">🔍</span>
         <input class="w-full text-sm pl-8 pr-3 py-2 rounded border outline-none focus:ring-1"
           style="border-color: #C4A882; background: #FFF8EE; color: #2C1810; font-family: Lato"
-          type="text" placeholder="Search ingredients..."
+          type="text" placeholder="Search by name..."
           [ngModel]="search()" (ngModelChange)="search.set($event)" />
       </div>
       <select class="text-sm px-3 py-2 rounded border outline-none sm:w-48" style="border-color: #C4A882; background: #FFF8EE; color: #2C1810; font-family: Lato"
         [ngModel]="filterCat()" (ngModelChange)="filterCat.set($event)">
-        <option value="All">All Categories</option>
+        <option value="All">All categories</option>
         @for (c of CATEGORIES; track c) { <option [value]="c">{{ CAT_EMOJI[c] }} {{ c }}</option> }
       </select>
       <select class="text-sm px-3 py-2 rounded border outline-none sm:w-48" style="border-color: #C4A882; background: #FFF8EE; color: #2C1810; font-family: Lato"
         [ngModel]="filterSupplier()" (ngModelChange)="filterSupplier.set($event)">
-        <option value="All">All Suppliers</option>
+        <option value="All">All suppliers</option>
         @for (s of suppliers(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }
       </select>
     </div>
@@ -104,35 +78,35 @@
           [style.color]="filterStatus() === f ? (f === 'All' ? '#7A3B1E' : style(f).text) : '#9B7B5A'"
           (click)="filterStatus.set(f)">
           @if (f !== 'All') { <span class="w-2 h-2 rounded-full" [style.background]="style(f).bar"></span> }
-          {{ f }} <span class="font-mono opacity-70">{{ countFor(f) }}</span>
+          {{ STATUS_NAME[f] }} <span class="font-mono opacity-70">{{ countFor(f) }}</span>
         </button>
       }
       @if (filtersActive()) {
         <button class="text-xs font-bold underline hover:opacity-70 transition-opacity ml-2" style="color: #9B7B5A" (click)="clearFilters()">Clear filters</button>
       }
-      <div class="flex-1"></div>
-      <div class="flex items-center gap-4 text-[10px] font-bold uppercase tracking-wider" style="color: #9B7B5A">
-        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#C0392B80"></span>Safety Limit</div>
-        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#D4A84380"></span>Alert Level</div>
-      </div>
+      <a routerLink="/inventory/purchase-orders"
+        class="px-4 py-1.5 text-xs font-bold rounded-full border transition-colors flex items-center gap-2 hover:bg-white ml-auto"
+        style="border-color: #7A3B1E40; color: #7A3B1E">
+        📦 On order <span class="font-mono opacity-70">{{ onOrderCount() }}</span>
+      </a>
     </div>
 
-    <!-- Stock Cards -->
+    <!-- Stock Cards (most urgent first) -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
       @for (ing of visible(); track ing.id) {
         @let st = status(ing);
         @let sc = style(st);
         @let po = onOrder(ing.id);
-        
+
         <div class="rounded border shadow-sm flex flex-col transition-shadow hover:shadow-md" style="background: #FFF8EE" [style.border-color]="st !== 'Good' ? sc.border : '#C4A882'">
-          
+
           <!-- Card Top -->
           <div class="p-4 flex items-start justify-between gap-3 border-b" style="border-color: #F4ECD8">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded flex items-center justify-center text-lg" style="background: #F4ECD8">{{ CAT_EMOJI[ing.category] }}</div>
               <div>
                 <p class="text-sm font-bold leading-tight" style="font-family: 'Playfair Display', serif; color: #2C1810">{{ ing.name }}</p>
-                <p class="text-[10px] mt-0.5 uppercase tracking-wider font-bold" style="color: #9B7B5A">{{ supplierName(ing.supplierId) }} · {{ ing.id }}</p>
+                <p class="text-[10px] mt-0.5 uppercase tracking-wider font-bold" style="color: #9B7B5A">{{ supplierName(ing.supplierId) }} </p>
               </div>
             </div>
             <span class="px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold whitespace-nowrap"
@@ -141,26 +115,26 @@
             </span>
           </div>
 
-          <!-- Card Middle (Numbers) -->
+          <!-- Card Middle (numbers) -->
           <div class="p-4 flex-1">
             <div class="flex items-baseline justify-between mb-4">
               <div class="flex items-baseline gap-1">
-                <span class="text-3xl font-bold" style="font-family: 'Playfair Display', serif" [style.color]="sc.text">{{ ing.currentStock }}</span>
+                <span class="text-3xl font-bold" style="font-family: 'Playfair Display', serif" [style.color]="sc.text">{{ fmt(ing.currentStock) }}</span>
                 <span class="text-xs font-bold" [style.color]="sc.text">{{ ing.uom }}</span>
               </div>
-              
-              <!-- Human readable status text -->
-              <span class="text-[11px] font-bold text-right leading-tight max-w-[130px]" 
-                    [style.color]="st === 'Good' ? '#4A7C59' : sc.text">
-                {{ stockStatusText(ing) }}
-              </span>
+
+              @if (st !== 'Good') {
+                <span class="text-[11px] font-bold text-right leading-tight max-w-[140px]" [style.color]="sc.text">
+                  {{ stockStatusText(ing) }}
+                </span>
+              }
             </div>
 
             <!-- Progress bar labels -->
             <div class="mb-1 flex justify-between text-[10px] font-bold" style="color: #9B7B5A">
               <span>0</span>
-              <span>Safety Limit: {{ ing.safetyStock }}</span>
-              <span>Alert at: {{ ing.reorderPoint }}</span>
+              <span>Almost out at {{ fmt(ing.safetyStock) }}</span>
+              <span>Reorder at {{ fmt(ing.reorderPoint) }}</span>
             </div>
             <div class="h-2 rounded-full relative overflow-hidden" style="background: #E8D5B0">
               <div class="absolute top-0 bottom-0 w-0.5 z-10" [style.left.%]="safetyPct(ing)" style="background:#C0392B80"></div>
@@ -170,42 +144,53 @@
           </div>
 
           <!-- Card Bottom -->
-          <div class="px-4 py-3 border-t flex items-center justify-between" style="border-color: #F4ECD8; background: #F4ECD880">
-            <span class="text-[11px] font-medium" style="color: #9B7B5A">₱{{ ing.unitCost }}/{{ ing.uom }} · Buy Qty: {{ ing.reorderQty }}</span>
-            @if (st !== 'Good') {
-              <span class="text-xs font-bold" [style.color]="sc.text">Need {{ need(ing).toFixed(1) }} {{ ing.uom }}</span>
+          <div class="px-4 py-3 border-t flex items-center justify-between gap-2" style="border-color: #F4ECD8; background: #F4ECD880">
+            <span class="text-[11px] font-medium" style="color: #9B7B5A">₱{{ ing.unitCost }}/{{ ing.uom }}</span>
+            @if (st === 'Good') {
+              <span class="text-[11px] font-medium" style="color: #9B7B5A">Usual order: {{ fmt(ing.reorderQty) }} {{ ing.uom }}</span>
             }
           </div>
 
           <!-- Action Row -->
           @if (st !== 'Good') {
-            <div class="px-4 py-2 border-t flex items-center justify-between" style="border-color: #F4ECD8">
+            <div class="px-4 py-2.5 border-t flex items-center justify-between gap-2" style="border-color: #F4ECD8">
               @if (po) {
-                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded" style="background: #7A3B1E15; color: #7A3B1E">📦 On order · {{ po }}</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded"
+                  [style.background]="isLate(po) ? '#C0392B15' : '#7A3B1E15'"
+                  [style.color]="isLate(po) ? '#C0392B' : '#7A3B1E'">
+                  📦 On order · {{ po.id }}@if (arrivesText(po)) { · {{ arrivesText(po) }} }
+                </span>
               } @else {
-                <span class="text-[10px] font-bold uppercase tracking-wider" style="color: #D4A843">⚡ Ready to reorder</span>
-                <button class="text-[10px] font-bold underline hover:opacity-70 transition-opacity" style="color: #7A3B1E" (click)="openReview()">Review</button>
+                <span class="text-xs font-bold" [style.color]="sc.text">Order about {{ fmt(suggestedQty(ing)) }} {{ ing.uom }}</span>
+                <button class="px-3 py-1 text-xs font-bold rounded shadow-sm hover:opacity-90 transition-all"
+                  style="background: #7A3B1E; color: #FFF8EE; font-family: Lato"
+                  (click)="openReview(ing.id)">
+                  Order this
+                </button>
               }
             </div>
           }
         </div>
       } @empty {
         <div class="col-span-full py-12 text-center rounded border border-dashed" style="border-color: #C4A882; background: #FFF8EE">
-          <p class="text-sm font-bold" style="color: #9B7B5A">No ingredients match your search or filters.</p>
+          <p class="text-sm font-bold" style="color: #9B7B5A">Nothing matches your search. Try clearing the filters.</p>
+          @if (filtersActive()) {
+            <button class="mt-3 text-xs font-bold underline hover:opacity-70" style="color: #7A3B1E" (click)="clearFilters()">Clear filters</button>
+          }
         </div>
       }
     </div>
 
-    <!-- Review & confirm modal -->
+    <!-- Review & confirm window -->
     @if (reviewOpen()) {
       <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(44,24,16,0.5); backdrop-filter: blur(2px)" (click)="closeReview()">
         <div class="w-full max-w-2xl max-h-[90vh] flex flex-col rounded shadow-2xl overflow-hidden" style="background: #FFF8EE; border: 1px solid #C4A882" (click)="$event.stopPropagation()">
-          
+
           <div class="px-6 py-4 border-b flex items-center justify-between flex-shrink-0" style="border-color: #E8D5B0; background: #F4ECD8">
             <h3 class="text-lg font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">
-              {{ created() ? 'Orders Created' : 'Review Reorder' }}
+              {{ created() ? 'Purchase orders created' : 'Review order' }}
             </h3>
-            <button class="text-2xl leading-none hover:opacity-70" style="color: #9B7B5A" (click)="closeReview()">×</button>
+            <button class="text-2xl leading-none hover:opacity-70" style="color: #9B7B5A" (click)="closeReview()" aria-label="Close">×</button>
           </div>
 
           <div class="p-6 overflow-y-auto flex-1 custom-scrollbar">
@@ -213,9 +198,15 @@
               @if (groups().length === 0) {
                 <p class="text-sm text-center py-8" style="color: #9B7B5A">Nothing needs reordering right now.</p>
               } @else {
+                @if (reviewFocusName(); as one) {
+                  <p class="text-xs mb-3 px-3 py-2 rounded" style="background: #7A3B1E10; color: #7A3B1E">
+                    Ordering <strong>{{ one }}</strong> only.
+                    <button class="underline font-bold ml-1" (click)="openReview()">Include everything that is low</button>
+                  </p>
+                }
                 <p class="text-xs mb-6" style="color: #6B4C35">
-                  These ingredients are Low or Critical and are not on an open purchase order.
-                  Check the quantities and delivery dates. <strong>No order is created until you press Confirm.</strong>
+                  These ingredients are running low and are not on an order yet.
+                  Check the amounts and delivery dates. <strong>Nothing is ordered until you press Confirm.</strong>
                 </p>
 
                 <div class="space-y-6">
@@ -227,7 +218,7 @@
                           <p class="text-[10px] uppercase tracking-wider font-bold mt-0.5" style="color: #9B7B5A">{{ g.count }} item(s) · ₱{{ g.total.toFixed(2) }}</p>
                         </div>
                         <label class="flex flex-col gap-1">
-                          <span class="text-[10px] uppercase font-bold" style="color: #9B7B5A">Expected delivery</span>
+                          <span class="text-[10px] uppercase font-bold" style="color: #9B7B5A">Arrives by</span>
                           <input class="text-xs px-2 py-1 rounded border outline-none" type="date" [min]="minDate"
                             style="border-color: #C4A882; background: #FFF8EE; color: #2C1810"
                             [ngModel]="dates()[g.supplierId]" (ngModelChange)="setDate(g.supplierId, $event)" />
@@ -239,15 +230,15 @@
                           <div class="px-4 py-3 flex items-center gap-4 transition-opacity" [class.opacity-50]="!l.include">
                             <input type="checkbox" class="w-4 h-4 cursor-pointer accent-[#7A3B1E]"
                               [ngModel]="l.include" (ngModelChange)="setInclude(l.ingredientId, $event)" />
-                            
+
                             <div class="flex-1">
                               <p class="text-xs font-bold" style="color: #2C1810">
                                 {{ l.ing.name }}
                                 <span class="ml-1 text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded"
-                                  [style.background]="style(l.status).bg" [style.color]="style(l.status).text">{{ l.status }}</span>
+                                  [style.background]="style(l.status).bg" [style.color]="style(l.status).text">{{ STATUS_NAME[l.status] }}</span>
                               </p>
                               <p class="text-[10px] mt-0.5" style="color: #9B7B5A">
-                                Stock {{ l.ing.currentStock }} {{ l.ing.uom }} · Need {{ l.need.toFixed(1) }} · ₱{{ l.ing.unitCost }}/{{ l.ing.uom }}
+                                {{ fmt(l.ing.currentStock) }} {{ l.ing.uom }} left · ₱{{ l.ing.unitCost }}/{{ l.ing.uom }}
                               </p>
                             </div>
 
@@ -257,7 +248,7 @@
                                 [disabled]="!l.include" [ngModel]="l.qty" (ngModelChange)="setQty(l.ingredientId, $event)" />
                               <span class="text-[10px] font-bold" style="color: #9B7B5A">{{ l.ing.uom }}</span>
                             </div>
-                            
+
                             <span class="text-xs font-bold w-16 text-right" style="color: #7A3B1E">₱{{ l.subtotal.toFixed(0) }}</span>
                           </div>
                         }
@@ -272,7 +263,7 @@
               }
             } @else {
               <p class="text-xs mb-6" style="color: #6B4C35">
-                The orders below were created after your confirmation and are now in Purchase Orders.
+                Done. These purchase orders were created after your confirmation and can be found in Purchase Orders.
               </p>
               <div class="space-y-3">
                 @for (c of created()!; track c.id) {
@@ -296,12 +287,12 @@
               </div>
               <div class="flex gap-3">
                 <button class="px-4 py-2 text-sm rounded border transition-colors hover:bg-white" style="border-color: #C4A882; color: #9B7B5A" (click)="closeReview()">Cancel</button>
-                <button class="px-4 py-2 text-sm font-bold rounded shadow-sm hover:opacity-90" style="background: #7A3B1E; color: #FFF8EE" (click)="confirmOrders()">Confirm & Create</button>
+                <button class="px-4 py-2 text-sm font-bold rounded shadow-sm hover:opacity-90" style="background: #7A3B1E; color: #FFF8EE" (click)="confirmOrders()">Confirm orders</button>
               </div>
             } @else {
               <span></span>
               <div class="flex gap-3">
-                <a routerLink="/purchase-orders" (click)="closeReview()" class="px-4 py-2 text-sm rounded border transition-colors hover:bg-white text-center" style="border-color: #C4A882; color: #7A3B1E">View Orders</a>
+                <a routerLink="/inventory/purchase-orders" (click)="closeReview()" class="px-4 py-2 text-sm rounded border transition-colors hover:bg-white text-center" style="border-color: #C4A882; color: #7A3B1E">View purchase orders</a>
                 <button class="px-4 py-2 text-sm font-bold rounded shadow-sm hover:opacity-90" style="background: #7A3B1E; color: #FFF8EE" (click)="closeReview()">Done</button>
               </div>
             }

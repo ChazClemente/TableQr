@@ -14,6 +14,8 @@ export interface KitchenTicketItem {
   category: TicketCategory;
     /** menu.menu_id, used to deduct ingredients via recipe mapping. */
   menuItemId?: string;
+  originalQuantity?: number;
+  refundedQuantity?: number;
 }
 
 export interface KitchenTicket {
@@ -26,4 +28,5 @@ export interface KitchenTicket {
   benchmarkMinutes: number;
   fireInSeconds: number;
   items: KitchenTicketItem[];
+  isVoided?: boolean;
 }

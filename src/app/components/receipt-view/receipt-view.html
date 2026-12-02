@@ -11,6 +11,11 @@
     <p style="color: #9B7B5A; margin: 2px 0;">Tel: 0923-086-6155</p>
   </div>
 
+    @if (t.billStatus === 'voided') {
+    <div style="text-align: center; margin: 8px 0; padding: 4px; border: 2px solid #C0392B; color: #C0392B; font-weight: bold; letter-spacing: 3px;">
+      *** VOIDED ***
+    </div>
+  } 
   <!-- DETAILS -->
   <div style="padding: 8px 0;">
     <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
@@ -35,15 +40,23 @@
     </div>
   </div>
 
-  <!-- ITEMS -->
+    <!-- ITEMS -->
   <div style="border-top: 1px dashed #C4A882; border-bottom: 1px dashed #C4A882; padding: 8px 0;">
     @for (item of t.items; track $index) {
-      <div style="margin-bottom: 6px;">
+      @let refunded = (item.refundedQty ?? 0) >= item.quantity;
+      <div style="margin-bottom: 6px;" [style.opacity]="refunded ? '0.6' : '1'">
         <div style="display: flex; justify-content: space-between;">
-          <span style="flex: 1; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ item.name }}</span>
-          <span>₱{{ (item.price * item.quantity).toLocaleString() }}</span>
+          <span style="flex: 1; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                [style.text-decoration]="refunded ? 'line-through' : 'none'">{{ item.name }}</span>
+          <span [style.text-decoration]="refunded ? 'line-through' : 'none'">₱{{ (item.price * item.quantity).toLocaleString() }}</span>
         </div>
-        <span style="color: #9B7B5A;">&nbsp;&nbsp;{{ item.quantity }} × ₱{{ item.price }}</span>
+        <span style="color: #9B7B5A;" [style.text-decoration]="refunded ? 'line-through' : 'none'">&nbsp;&nbsp;{{ item.quantity }} × ₱{{ item.price }}</span>
+
+        @if (refunded) {
+          <div style="color: #C0392B; font-weight: bold; font-size: 10px;">&nbsp;&nbsp;REFUNDED</div>
+        } @else if ((item.refundedQty ?? 0) > 0) {
+          <div style="color: #B7791F; font-weight: bold; font-size: 10px;">&nbsp;&nbsp;{{ item.refundedQty }} of {{ item.quantity }} REFUNDED</div>
+        }
       </div>
     }
   </div>
@@ -67,6 +80,14 @@
     </div>
     
     <div style="display: flex; justify-content: space-between; margin-top: 4px; padding-top: 4px; border-top: 1px dashed #C4A882; font-weight: bold; font-size: 14px;">
+          @if (t.refundedAmount) {
+      <div style="display: flex; justify-content: space-between; margin-top: 2px; color: #C0392B;">
+        <span>Refunded</span><span>−₱{{ t.refundedAmount.toLocaleString() }}</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; margin-top: 4px; padding-top: 4px; border-top: 1px dashed #C4A882; font-weight: bold; font-size: 14px;">
+        <span>NET TOTAL</span><span>₱{{ (t.total - t.refundedAmount).toLocaleString() }}</span>
+      </div>
+    }
       <span>TOTAL</span><span>₱{{ t.total.toLocaleString() }}</span>
     </div>
     

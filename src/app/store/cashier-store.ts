@@ -18,6 +18,8 @@ export interface BillItem {
   category: string;
   price: number;
   quantity: number;
+  orderItemId?: number;   // NEW
+  refundedQty?: number;
 }
 
 export interface DiscountRecord {
@@ -47,6 +49,8 @@ export interface Transaction {
   paymentMethod: PaymentMethod;
   settledAt: Date;
   cashier: string;
+  billStatus?: string;      // NEW
+  refundedAmount?: number;
 }
 
 export interface Bill {
@@ -99,6 +103,7 @@ export interface DayClosing {
   totalTransactions: number;
   grossSales: number;
   totalDiscounts: number;
+  totalRefunds: number; 
   serviceCharges: number;
   netSales: number;
   cashSales: number;
@@ -132,15 +137,17 @@ export class CashierStore {
   readonly closings = signal<DayClosing[]>([]);
   readonly todayClosing = computed(() => this.closings().find(c => c.businessDate === manilaToday()) ?? null);
 
-  readonly dailySummary = computed(() => {
+    readonly dailySummary = computed(() => {
     const today = new Date();
     const todayTxns = this.transactions().filter(t => t.settledAt.toDateString() === today.toDateString());
-    const totalSales = todayTxns.reduce((s, t) => s + t.total, 0);
-    const totalCash = todayTxns.filter(t => t.paymentMethod === 'cash').reduce((s, t) => s + t.total, 0);
-    const totalEwallet = todayTxns.filter(t => t.paymentMethod !== 'cash').reduce((s, t) => s + t.total, 0);
+    const net = (t: Transaction) => t.total - (t.refundedAmount ?? 0);
+    const totalSales = todayTxns.reduce((s, t) => s + net(t), 0);
+    const totalCash = todayTxns.filter(t => t.paymentMethod === 'cash').reduce((s, t) => s + net(t), 0);
+    const totalEwallet = todayTxns.filter(t => t.paymentMethod !== 'cash').reduce((s, t) => s + net(t), 0);
     const totalDiscounts = todayTxns.reduce((s, t) => s + t.discountAmount, 0);
+    const totalRefunds = todayTxns.reduce((s, t) => s + (t.refundedAmount ?? 0), 0);
     const expectedDrawer = this.cashDrawer().openingBalance + totalCash;
-    return { todayTxns, totalSales, totalCash, totalEwallet, totalDiscounts, expectedDrawer };
+    return { todayTxns, totalSales, totalCash, totalEwallet, totalDiscounts, totalRefunds, expectedDrawer };
   });
 
   constructor() {
@@ -150,6 +157,7 @@ export class CashierStore {
     this.loadDiscountCatalog();
     this.loadDiscountAudit();
     this.loadClosings();
+    
   }
 
   // ─── Loaders ────────────────────────────────────────────────────────────────
@@ -217,14 +225,17 @@ export class CashierStore {
   async loadTransactions() {
     const { data, error } = await this.sb
       .from('payment')
-      .select(`
+            .select(`
         *,
         bill (
           order_id,
           discount_amount,
+          bill_status,
+          refunded_amount,
+          refund ( refund_item ( order_item_id, quantity ) ),
           orders (
             order_type, subtotal, created_at,
-            order_item ( menu_id, quantity, item_subtotal, menu ( menu_name, menu_category ) )
+            order_item ( order_item_id, menu_id, quantity, item_subtotal, menu ( menu_name, menu_category ) )
           )
         )
       `)
@@ -238,12 +249,21 @@ export class CashierStore {
       const billData = Array.isArray(r.bill) ? r.bill[0] : r.bill;
       const orderData = Array.isArray(billData?.orders) ? billData.orders[0] : (billData?.orders ?? {});
 
+            const refundedByItem: Record<number, number> = {};
+      (billData?.refund ?? []).forEach((rf: any) =>
+        (rf.refund_item ?? []).forEach((ri: any) => {
+          refundedByItem[ri.order_item_id] = (refundedByItem[ri.order_item_id] ?? 0) + ri.quantity;
+        }),
+      );
+
       const items = (orderData?.order_item || []).map((i: any) => ({
         menuItemId: String(i.menu_id),
         name: i.menu?.menu_name || 'Unknown Item',
         category: i.menu?.menu_category || 'Ulam',
         price: i.quantity > 0 ? Number(i.item_subtotal) / i.quantity : 0,
         quantity: i.quantity,
+        orderItemId: i.order_item_id,
+        refundedQty: refundedByItem[i.order_item_id] ?? 0,
       }));
 
       const dbSubtotal = Number(orderData?.subtotal || 0);
@@ -279,6 +299,8 @@ export class CashierStore {
         paymentMethod: r.payment_method === 'cash' ? 'cash' : 'qr payment',
         settledAt: paidDate, 
         cashier: 'Cashier 1',
+        billStatus: billData?.bill_status,
+        refundedAmount: Number(billData?.refunded_amount || 0),
       };
     }));
   }
@@ -333,6 +355,7 @@ export class CashierStore {
       totalTransactions: r.total_transactions,
       grossSales: Number(r.gross_sales),
       totalDiscounts: Number(r.total_discounts),
+      totalRefunds: Number(r.total_refunds || 0),
       serviceCharges: Number(r.service_charges),
       netSales: Number(r.net_sales),
       cashSales: Number(r.cash_sales),
@@ -500,6 +523,36 @@ export class CashierStore {
     this.bills.update(prev => prev.filter(b => b.id !== billId));
   }
 
+    // ─── REFUND A PAID TRANSACTION ───
+  async refundTransaction(
+    tx: Transaction,
+    input: {
+      type: 'full' | 'partial';
+      items: { orderItemId: number; quantity: number; amount: number }[];
+      amount: number;
+      reason: string;
+      approvedBy?: string;
+    },
+  ) {
+    const { error } = await this.sb.rpc('process_refund', {
+      p_bill_id: Number(tx.billId),
+      p_type: input.type,
+      p_amount: input.amount,
+      p_reason: input.reason,
+      p_approved_by: input.approvedBy ?? 'Manager',
+      p_items: input.items.map(i => ({
+        order_item_id: i.orderItemId,
+        quantity: i.quantity,
+        amount: i.amount,
+      })),
+    });
+    if (error) throw error;
+
+    await this.loadTransactions();
+  }
+
+  
+
   async applyDiscount(
     billId: string, 
     input: { type: DiscountType; percent: number; customerName?: string; idNumber?: string; appliedBy?: string },
@@ -598,12 +651,14 @@ export class CashierStore {
     const dateStr = new Date().toLocaleDateString('en-CA'); 
     const expected = summary.expectedDrawer;
     const discrepancy = actualCash - expected;
+    
 
     const { data, error } = await this.sb.from('day_closings').insert({
       business_date: dateStr,
       total_transactions: summary.todayTxns.length,
-      gross_sales: summary.totalSales + summary.totalDiscounts,
+      gross_sales: summary.totalSales + summary.totalDiscounts + summary.totalRefunds,
       total_discounts: summary.totalDiscounts,
+      total_refunds: summary.totalRefunds,
       service_charges: summary.todayTxns.reduce((s, t) => s + t.serviceCharge, 0),
       net_sales: summary.totalSales,
       cash_sales: summary.totalCash,
@@ -614,6 +669,8 @@ export class CashierStore {
       discrepancy: discrepancy,
       open_bills: this.bills().filter(b => b.status === 'open').length,
       closed_by: closedBy,
+      
+      
     }).select().single();
 
     if (error) {
@@ -624,8 +681,9 @@ export class CashierStore {
     const closing: DayClosing = {
       businessDate: dateStr,
       totalTransactions: summary.todayTxns.length,
-      grossSales: summary.totalSales + summary.totalDiscounts,
+      grossSales: summary.totalSales + summary.totalDiscounts + summary.totalRefunds,
       totalDiscounts: summary.totalDiscounts,
+      totalRefunds: summary.totalRefunds,
       serviceCharges: summary.todayTxns.reduce((s, t) => s + t.serviceCharge, 0),
       netSales: summary.totalSales,
       cashSales: summary.totalCash,
@@ -637,6 +695,7 @@ export class CashierStore {
       openBills: this.bills().filter(b => b.status === 'open').length,
       closedBy: closedBy,
       closedAt: new Date(),
+      
     };
 
     this.closings.update(prev => [closing, ...prev]);

@@ -31,7 +31,7 @@ const categoryIcons: Record<MenuCategory, string> = {
 export class Kds {
   readonly ticketService = inject(KitchenTicketService);
   readonly filters = ['All', 'Pending', 'Preparing', 'Ready', 'Served'] as const;
-  readonly activeFilter = signal<(typeof this.filters)[number]>('All');
+  readonly activeFilter = signal<(typeof this.filters)[number]>('Pending');
   readonly categories = categories;
   readonly activeCategory = signal<MenuCategory | null>(null);
   readonly categoryFilterOpen = signal(false);
@@ -92,6 +92,10 @@ export class Kds {
 
   trackByTicketId(_index: number, ticket: KitchenTicket): string {
     return ticket.id;
+  }
+
+    canAdvance(ticket: KitchenTicket): boolean {
+    return !ticket.isVoided && ticket.items.some((item) => item.quantity > 0);
   }
 
   onAdvance(ticket: KitchenTicket): void {

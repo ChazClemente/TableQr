@@ -64,6 +64,10 @@ export class FireTimeAdvisor {
   }
 
   formatTime(date: Date): string {
-    return this.ticketService.formatTime(date);
+    return this.ticketService.formatTime(date); 
+  }
+
+    canSequence(ticket: Module7ActiveTicket): boolean {
+    return !ticket.isVoided && ticket.items.some((item) => item.quantity > 0);
   }
 }

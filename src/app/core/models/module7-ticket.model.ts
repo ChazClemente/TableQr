@@ -3,6 +3,8 @@ export interface Module7TicketItem {
   name: string;
   category: string;
   quantity: number;
+  originalQuantity?: number;
+  refundedQuantity?: number;
 }
 
 export interface Module7ActiveTicket {
@@ -11,6 +13,7 @@ export interface Module7ActiveTicket {
   receivedAt: Date;
   targetServeAt: Date;
   items: Module7TicketItem[];
+  isVoided?: boolean;
 }
 
 export interface Module7CategoryBenchmark {

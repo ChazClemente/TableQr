@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { CashierLayout } from '../../../components/cashier-layout/cashier-layout';
 import { MiniCalendar } from '../../../components/mini-calendar/mini-calendar';
 import { ReceiptView } from '../../../components/receipt-view/receipt-view';
-import { CashierStore, type Transaction } from '../../../store/cashier-store';
+import { CashierStore, type Transaction, type BillItem } from '../../../store/cashier-store';
 import { NotificationStore } from '../../../store/notification-store';
 
 @Component({
@@ -72,6 +72,27 @@ export class Receipts implements OnInit, OnDestroy {
     }, 5000); 
   }
 
+    // ─── REFUND STATE ───
+  showRefundModal = signal(false);
+  refundMode = signal<'full' | 'partial'>('full');
+  refundQty = signal<Record<number, number>>({});
+  refundReason = signal('');
+  refundPin = signal('');
+  refundError = signal('');
+  processing = signal(false);
+
+  refundAmount = computed(() => {
+    const sel = this.selected();
+    if (!sel) return 0;
+    const left = sel.total - (sel.refundedAmount ?? 0);
+    if (this.refundMode() === 'full') return Math.round(left * 100) / 100;
+
+    const base = sel.items.reduce((s, i) => s + i.price * i.quantity, 0);
+    const picked = sel.items.reduce((s, i, idx) => s + i.price * (this.refundQty()[idx] ?? 0), 0);
+    const amt = base ? Math.round((sel.total * picked / base) * 100) / 100 : 0;
+    return Math.min(left, amt);
+  });
+
   ngOnDestroy() {
     if (this.refreshInterval) {
       clearInterval(this.refreshInterval);
@@ -88,6 +109,77 @@ export class Receipts implements OnInit, OnDestroy {
 
   onDateSelect(date: string | null) {
     this.filterDate.set(date);
+  }
+
+    // ─── REFUND ACTIONS ───
+  remaining(item: BillItem) {
+    return item.quantity - (item.refundedQty ?? 0);
+  }
+
+  openRefundModal() {
+    this.refundMode.set('full');
+    this.refundQty.set({});
+    this.refundReason.set('');
+    this.refundPin.set('');
+    this.refundError.set('');
+    this.showRefundModal.set(true);
+  }
+
+  closeRefundModal() {
+    this.showRefundModal.set(false);
+  }
+
+  changeQty(index: number, delta: number, max: number) {
+    const current = this.refundQty()[index] ?? 0;
+    const next = Math.min(max, Math.max(0, current + delta));
+    this.refundQty.set({ ...this.refundQty(), [index]: next });
+  }
+
+  async confirmRefund() {
+    const sel = this.selected();
+    if (!sel) return;
+
+    if (this.refundPin() !== '1234') {
+      this.refundError.set('Incorrect Manager PIN.');
+      return;
+    }
+    if (!this.refundReason().trim()) {
+      this.refundError.set('Please enter a reason.');
+      return;
+    }
+    if (this.refundAmount() <= 0) {
+      this.refundError.set('Select at least one item to refund.');
+      return;
+    }
+
+    const base = sel.items.reduce((s, i) => s + i.price * i.quantity, 0);
+    const items = sel.items
+      .map((i, idx) => {
+        const qty = this.refundMode() === 'full' ? this.remaining(i) : (this.refundQty()[idx] ?? 0);
+        return {
+          orderItemId: i.orderItemId!,
+          quantity: qty,
+          amount: Math.round((sel.total * i.price * qty / base) * 100) / 100,
+        };
+      })
+      .filter(i => i.quantity > 0 && i.orderItemId != null);
+
+    this.processing.set(true);
+    try {
+      await this.store.refundTransaction(sel, {
+        type: this.refundMode(),
+        items,
+        amount: this.refundAmount(),
+        reason: this.refundReason().trim(),
+      });
+      this.notif.show('Refund processed.', 'info');
+      this.closeRefundModal();
+    } catch (e: any) {
+      console.error(e);
+      this.refundError.set(e?.message || 'Could not process refund.');
+    } finally {
+      this.processing.set(false);
+    }
   }
 
   handlePrint() {

@@ -350,3 +350,13 @@
 		padding: 0 16px 20px;
 	}
 }
+
+.kds-void-notice,
+.kds-refund-label {
+  color: #a52b20;
+  font-weight: 700;
+}
+
+.kds-cancelled-item {
+  text-decoration: line-through;
+}

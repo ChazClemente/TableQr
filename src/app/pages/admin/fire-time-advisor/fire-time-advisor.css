@@ -185,3 +185,12 @@
   .follow-btn, .deviate-btn { flex: 1; }
   .dashboard-footer { flex-direction: column; }
 }
+
+.advisor-cancelled-item {
+  text-decoration: line-through;
+}
+
+.advisor-refund-label {
+  color: #a52b20;
+  font-weight: 700;
+}

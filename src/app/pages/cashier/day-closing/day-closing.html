@@ -305,10 +305,13 @@
                     <p class="text-[10px]" style="color: #9B7B5A">{{ tx.settledAt | date: 'hh:mm a' }}</p>
                   </div>
                 </div>
-                <div class="text-right">
+                                <div class="text-right">
                   <p class="text-base font-bold" style="color: #7A3B1E; font-family: 'Playfair Display', serif">
-                    ₱{{ tx.total.toLocaleString() }}
+                    ₱{{ (tx.total - (tx.refundedAmount ?? 0)).toLocaleString() }}
                   </p>
+                  @if (tx.refundedAmount) {
+                    <p class="text-[10px] font-bold" style="color: #C0392B">−₱{{ tx.refundedAmount.toLocaleString() }} refunded</p>
+                  }
                   <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide border"
                         [style.background]="tx.paymentMethod === 'cash' ? '#4A7C5915' : '#1E3A8A15'"
                         [style.color]="tx.paymentMethod === 'cash' ? '#4A7C59' : '#1E3A8A'"
@@ -354,6 +357,9 @@
                 </div>
                 <div class="flex justify-between">
                   <span style="color: #9B7B5A">Total Discounts</span><span>-₱{{ report.totalDiscounts.toLocaleString() }}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span style="color: #9B7B5A">Total Refunds</span><span style="color: #C0392B">-₱{{ report.totalRefunds.toLocaleString() }}</span>
                 </div>
                 <div class="flex justify-between">
                   <span style="color: #9B7B5A">Net Sales</span><span>₱{{ report.netSales.toLocaleString() }}</span>

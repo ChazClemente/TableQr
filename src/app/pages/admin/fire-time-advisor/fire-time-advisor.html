@@ -22,7 +22,15 @@
           <button *ngFor="let ticket of activeTickets()" type="button" class="ticket-select" [class.selected]="selectedTicket()?.id === ticket.id" (click)="selectTicket(ticket.id)">
             <span class="ticket-select-top"><b>{{ ticket.id }}</b><span>{{ elapsedLabel(ticket) }}</span></span>
             <strong>{{ ticket.location }}</strong>
-            <span class="ticket-select-bottom"><span>{{ ticket.items.length }} items</span><i>·</i><span>Serve {{ formatTime(ticket.targetServeAt) }}</span></span>
+            <span class="ticket-select-bottom">
+  @if (ticket.isVoided) {
+    <strong class="advisor-refund-label">VOIDED</strong>
+  } @else if (!canSequence(ticket)) {
+    <strong class="advisor-refund-label">ALL COOKING ITEMS REFUNDED</strong>
+  } @else {
+    <span>Serve {{ formatTime(ticket.targetServeAt) }}</span>
+  }
+</span>
           </button>
         </div>
         <div class="input-note"><span>ⓘ</span><p>Tickets arrive automatically from the kitchen queue and are recalculated on every change.</p></div>
@@ -41,8 +49,28 @@
           </div>
 
           <div class="input-items">
+            @if (ticket.isVoided) {
+  <p class="advisor-refund-label">VOIDED · DO NOT PREPARE</p>
+} @else if (!canSequence(ticket)) {
+  <p class="advisor-refund-label">ALL COOKING ITEMS REFUNDED · DO NOT PREPARE</p>
+}
             <div class="section-label"><b>ACTIVE TICKET ITEMS</b><span>{{ ticket.items.length }} items</span></div>
-            <div class="item-chips"><span *ngFor="let item of ticket.items">{{ item.name }} <b>×{{ item.quantity }}</b></span></div>
+            <div class="item-chips">
+  <span *ngFor="let item of ticket.items">
+    @let cancelled = ticket.isVoided || item.quantity === 0;
+
+    <span [class.advisor-cancelled-item]="cancelled">
+      {{ item.name }}
+      <b>×{{ cancelled ? (item.originalQuantity ?? item.quantity) : item.quantity }}</b>
+    </span>
+
+    @if (!ticket.isVoided && item.quantity === 0) {
+      <small class="advisor-refund-label"> REFUNDED</small>
+    } @else if (!ticket.isVoided && (item.refundedQuantity ?? 0) > 0) {
+      <small class="advisor-refund-label"> · {{ item.refundedQuantity }} refunded</small>
+    }
+  </span>
+</div>
             
           </div>
 

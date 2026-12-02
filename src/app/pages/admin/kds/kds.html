@@ -17,6 +17,7 @@
       <button
         *ngFor="let filter of filters"
         class="filter-pill"
+        type="button"
         [class.active]="activeFilter() === filter"
         (click)="setFilter(filter)"
       >
@@ -24,6 +25,7 @@
         {{ filter === 'All' ? counts().all : counts()[filter] }}
       </button>
     </div>
+
     <div class="category-filter">
       <button
         class="queue-btn"
@@ -36,7 +38,13 @@
         {{ activeCategory() ?? 'FCFS Queue' }}
         <span aria-hidden="true">&#9662;</span>
       </button>
-      <div class="category-menu" *ngIf="categoryFilterOpen()" role="group" aria-label="Filter tickets by category">
+
+      <div
+        class="category-menu"
+        *ngIf="categoryFilterOpen()"
+        role="group"
+        aria-label="Filter tickets by category"
+      >
         <button
           class="category-option"
           type="button"
@@ -45,6 +53,7 @@
         >
           All categories
         </button>
+
         <button
           *ngFor="let category of categories"
           class="category-option"
@@ -62,26 +71,35 @@
   <!-- Ticket grid -->
   <div class="ticket-grid">
     <article
-  *ngFor="let ticket of visibleTickets(); trackBy: trackByTicketId"
-  class="ticket-card"
-  [class.stage-pending]="ticket.stage === 'Pending'"
-  [class.stage-preparing]="ticket.stage === 'Preparing'"
-  [class.stage-ready]="ticket.stage === 'Ready'"
-  [class.stage-served]="ticket.stage === 'Served'"
->
+      *ngFor="let ticket of visibleTickets(); trackBy: trackByTicketId"
+      class="ticket-card"
+      [class.stage-pending]="ticket.stage === 'Pending'"
+      [class.stage-preparing]="ticket.stage === 'Preparing'"
+      [class.stage-ready]="ticket.stage === 'Ready'"
+      [class.stage-served]="ticket.stage === 'Served'"
+    >
+      @let hasItemsToPrepare = canAdvance(ticket);
+
       <div class="ticket-top">
         <span class="ticket-id">{{ ticket.id }}</span>
+
         <span class="source-badge" [class.pos]="ticket.source === 'POS'">
           <svg *ngIf="ticket.source === 'QR'" class="source-icon" viewBox="0 0 16 16" aria-hidden="true">
             <path fill="none" d="M1 1h5v5H1zM2.5 2.5h2v2h-2zM10 1h5v5h-5zM11.5 2.5h2v2h-2zM1 10h5v5H1zM2.5 11.5h2v2h-2z" />
             <path class="source-icon-pixels" d="M8 8h2v2H8zM12 8h3v2h-3zM8 12h2v3H8zM11 12h2v2h2v1h-4z" />
           </svg>
+
           <svg *ngIf="ticket.source === 'POS'" class="source-icon" viewBox="0 0 16 16" aria-hidden="true">
             <path fill="none" d="M3 1h10v6H3zM4.5 2.5h7v3h-7zM1 8h14v7H1zM4 10v1M8 10v1M12 10v1M4 13h8" />
           </svg>
+
           {{ ticket.source }}
         </span>
-          <span class="fire-countdown" *ngIf="ticket.stage === 'Pending' || ticket.stage === 'Preparing'">
+
+        <span
+          class="fire-countdown"
+          *ngIf="hasItemsToPrepare && (ticket.stage === 'Pending' || ticket.stage === 'Preparing')"
+        >
           {{ ticket.fireInSeconds > 0 ? ticketService.formatCountdown(ticket.fireInSeconds) + ' left' : 'Overdue' }}
         </span>
       </div>
@@ -91,17 +109,23 @@
         <span class="in-at">In at {{ ticketService.formatClockTime(ticket.submittedAt) }}</span>
       </div>
 
-      <div class="progress-row">
-        <span>{{ ticketService.elapsedMinutes(ticket) }} min</span>
-        <span>{{ ticket.benchmarkMinutes }}m est.</span>
-      </div>
-      <div class="progress-track">
-        <div
-          class="progress-fill"
-          [class.over]="ticketService.isOverBenchmark(ticket)"
-          [style.width.%]="ticketService.progressPercent(ticket)"
-        ></div>
-      </div>
+      @if (ticket.isVoided) {
+        <p class="kds-void-notice">VOIDED · DO NOT PREPARE</p>
+      } @else if (!hasItemsToPrepare) {
+        <p class="kds-void-notice">ALL ITEMS REFUNDED · DO NOT PREPARE</p>
+      } @else {
+        <div class="progress-row">
+          <span>{{ ticketService.elapsedMinutes(ticket) }} min</span>
+          <span>{{ ticket.benchmarkMinutes }}m est.</span>
+        </div>
+        <div class="progress-track">
+          <div
+            class="progress-fill"
+            [class.over]="ticketService.isOverBenchmark(ticket)"
+            [style.width.%]="ticketService.progressPercent(ticket)"
+          ></div>
+        </div>
+      }
 
       <div class="items">
         <div class="category-group" *ngFor="let group of groupedItems(ticket)">
@@ -109,9 +133,23 @@
             <span class="category-icon" aria-hidden="true">{{ categoryIcon(group.category) }}</span>
             {{ group.category }}
           </div>
+
           <div class="item-row" *ngFor="let item of group.items">
-            <span class="item-name">{{ item.name }}</span>
-            <span class="item-qty">&times;{{ item.quantity }}</span>
+            @let isCancelled = ticket.isVoided || item.quantity === 0;
+
+            <div class="item-name">
+              <span [class.kds-cancelled-item]="isCancelled">{{ item.name }}</span>
+
+              @if (!ticket.isVoided && item.quantity === 0) {
+                <small class="kds-refund-label"> REFUNDED</small>
+              } @else if (!ticket.isVoided && (item.refundedQuantity ?? 0) > 0) {
+                <small class="kds-refund-label">({{ item.refundedQuantity }} refunded)</small>
+              }
+            </div>
+
+            <span class="item-qty" [class.kds-cancelled-item]="isCancelled">
+              &times;{{ isCancelled ? (item.originalQuantity ?? item.quantity) : item.quantity }}
+            </span>
           </div>
         </div>
       </div>
@@ -120,15 +158,19 @@
         {{ ticket.stage }} &middot; {{ ticketService.formatClockTime(ticket.stageChangedAt) }}
       </div>
 
-      <button
-        class="action-btn"
-        [disabled]="ticket.stage === 'Served'"
-        (click)="onAdvance(ticket)"
-      >
-        {{ actionLabel(ticket.stage) }} &check;
-      </button>
+      @if (hasItemsToPrepare) {
+        <button
+          class="action-btn"
+          type="button"
+          [disabled]="ticket.stage === 'Served'"
+          (click)="onAdvance(ticket)"
+        >
+          {{ actionLabel(ticket.stage) }} &check;
+        </button>
+      }
     </article>
   </div>
+
   <p class="empty-state" *ngIf="visibleTickets().length === 0">
     No tickets match the selected filters.
   </p>

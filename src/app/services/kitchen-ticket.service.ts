@@ -11,6 +11,16 @@ import { InventoryStore } from '../store/inventory-store';
 
 type TicketBase = Omit<KitchenTicket, 'fireInSeconds'>;
 
+interface RefundItemRow {
+  order_item_id: number;
+  quantity: number;
+}
+
+interface BillRow {
+  bill_status: string;
+  refund: { refund_item: RefundItemRow[] | null }[] | null;
+}
+
 const DEFAULT_BENCHMARK_MINUTES = 25;
 
 const one = <T>(value: T | T[] | null | undefined): T | null =>
@@ -44,18 +54,22 @@ export class KitchenTicketService {
   private readonly ticketsState = signal<TicketBase[]>([]);
   private readonly nowMs = signal(Date.now());
   private reloadTimer: number | undefined;
+  private loadVersion = 0;
 
   readonly tickets = computed<KitchenTicket[]>(() => {
     const now = this.nowMs();
+
     return [...this.ticketsState()]
       .sort((a, b) => a.submittedAt.getTime() - b.submittedAt.getTime())
       .map((ticket) => ({
         ...ticket,
         fireInSeconds:
-          ticket.stage === 'Pending' ||  ticket.stage === 'Preparing'
+          ticket.stage === 'Pending' || ticket.stage === 'Preparing'
             ? Math.max(
                 0,
-                Math.floor((ticket.submittedAt.getTime() + ticket.benchmarkMinutes * 60_000 - now) / 1000),
+                Math.floor(
+                  (ticket.submittedAt.getTime() + ticket.benchmarkMinutes * 60_000 - now) / 1000,
+                ),
               )
             : 0,
       }));
@@ -63,6 +77,7 @@ export class KitchenTicketService {
 
   readonly counts = computed(() => {
     const tickets = this.ticketsState();
+
     return {
       all: tickets.length,
       Pending: tickets.filter((t) => t.stage === 'Pending').length,
@@ -76,17 +91,21 @@ export class KitchenTicketService {
     const clock = window.setInterval(() => this.nowMs.set(Date.now()), 1000);
 
     const channel = this.db.channel('kds-live');
-    for (const table of ['ticket', 'ticket_item', 'stage_transition']) {
+    for (const table of ['ticket', 'ticket_item', 'stage_transition', 'bill']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, () =>
         this.scheduleReload(),
       );
     }
-    channel.subscribe();
+
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') this.scheduleReload();
+    });
 
     this.destroyRef.onDestroy(() => {
+      this.loadVersion++;
       window.clearInterval(clock);
       window.clearTimeout(this.reloadTimer);
-      this.db.removeChannel(channel);
+      void this.db.removeChannel(channel);
     });
 
     void this.load();
@@ -98,20 +117,38 @@ export class KitchenTicketService {
   }
 
   private async load(): Promise<void> {
+    const loadVersion = ++this.loadVersion;
     const since = new Date(Date.now() - 12 * 3_600_000).toISOString();
 
     const [benchmarks, tickets] = await Promise.all([
       this.db.from('category_benchmark').select('category_name, benchmark_max_minutes'),
       this.db
         .from('ticket')
-        .select(
-          `ticket_id, submission_timestamp, current_stage,
-           orders ( order_type,order_source, tables ( table_number ) ),
-           ticket_item ( quantity, menu ( menu_id, menu_name, menu_category ) ),
-           stage_transition ( changed_at )`,
-        )
+        .select(`
+          ticket_id,
+          submission_timestamp,
+          current_stage,
+          orders (
+            order_type,
+            order_source,
+            tables ( table_number ),
+            bill (
+              bill_status,
+              refund ( refund_item ( order_item_id, quantity ) )
+            )
+          ),
+          ticket_item (
+            order_item_id,
+            quantity,
+            menu ( menu_id, menu_name, menu_category )
+          ),
+          stage_transition ( changed_at )
+        `)
         .gte('submission_timestamp', since),
     ]);
+
+    // A newer reload may already have fetched the latest refund state.
+    if (loadVersion !== this.loadVersion) return;
 
     if (tickets.error) {
       console.error('KDS load failed', tickets.error);
@@ -122,53 +159,91 @@ export class KitchenTicketService {
       (benchmarks.data ?? []).map((b: any) => [b.category_name, b.benchmark_max_minutes]),
     );
 
-    const mapped: TicketBase[] = (tickets.data ?? []).map((row: any) => {
+        const mapped: TicketBase[] = (tickets.data ?? []).flatMap((row: any) => {
       const order = one<any>(row.orders);
-      const table = one<any>(order?.tables);
-      const submittedAt = new Date(row.submission_timestamp);
+      const billRelation: BillRow | BillRow[] | null | undefined = order?.bill;
+      const bills = Array.isArray(billRelation)
+        ? billRelation
+        : billRelation ? [billRelation] : [];
 
+      const isVoided = bills.some((bill) => bill.bill_status === 'voided');
+      const refundedByOrderItem = new Map<number, number>();
+
+      for (const bill of bills) {
+        for (const refund of bill.refund ?? []) {
+          for (const item of refund.refund_item ?? []) {
+            const previous = refundedByOrderItem.get(item.order_item_id) ?? 0;
+            refundedByOrderItem.set(item.order_item_id, previous + item.quantity);
+          }
+        }
+      }
+
+      const table = one<any>(order?.tables);
+      const tableNumber = String(table?.table_number ?? '')
+        .trim()
+        .replace(/^table\s+/i, '')
+        .trim();
+
+      const submittedAt = new Date(row.submission_timestamp);
       const items: KitchenTicketItem[] = [];
       let benchmark = 0;
+
       for (const ti of row.ticket_item ?? []) {
+        const originalQuantity: number = ti.quantity;
+        const refunded = refundedByOrderItem.get(ti.order_item_id) ?? 0;
+        const refundedQuantity = Math.min(originalQuantity, Math.max(0, refunded));
+        const remaining = isVoided ? 0 : originalQuantity - refundedQuantity;
+
         const menu = one<any>(ti.menu);
         const category: string = menu?.menu_category ?? '';
-        benchmark = Math.max(benchmark, benchmarkByCategory.get(category) ?? 0);
+
+        if (remaining > 0) {
+          benchmark = Math.max(benchmark, benchmarkByCategory.get(category) ?? 0);
+        }
+
         items.push({
           name: menu?.menu_name ?? 'Unknown item',
-          quantity: ti.quantity,
+          quantity: remaining,
+          originalQuantity,
+          refundedQuantity,
           category: category.toUpperCase() as TicketCategory,
           menuItemId: menu?.menu_id != null ? String(menu.menu_id) : undefined,
         });
       }
+
+      if (items.length === 0 && !isVoided) return [];
 
       const changes: number[] = (row.stage_transition ?? []).map((s: any) =>
         new Date(s.changed_at).getTime(),
       );
       const stageChangedAt = new Date(Math.max(submittedAt.getTime(), ...changes));
 
-        const source: TicketSource =
+      const source: TicketSource =
         order?.order_source === 'pos' || /pos|counter|walk|take/i.test(order?.order_type ?? '')
           ? 'POS'
           : 'QR';
 
-      return {
+      return [{
         id: `TKT-${String(row.ticket_id).padStart(3, '0')}`,
         source,
-        location: table?.table_number ? `Table ${table.table_number}` : 'Counter',
+        location: tableNumber ? `Table ${tableNumber}` : 'Counter',
         submittedAt,
         stage: toUiStage(row.current_stage),
         stageChangedAt,
         benchmarkMinutes: benchmark || DEFAULT_BENCHMARK_MINUTES,
+        isVoided,
         items,
-      };
+      }];
     });
 
     this.ticketsState.set(mapped);
   }
 
-    async advanceStage(ticketId: string): Promise<void> {
+  async advanceStage(ticketId: string): Promise<void> {
     const ticket = this.ticketsState().find((t) => t.id === ticketId);
-    if (!ticket) return;
+    if (!ticket || ticket.isVoided || !ticket.items.some((item) => item.quantity > 0)) {
+  return;
+}
 
     const next = nextStageOf[ticket.stage];
     if (!next) return;
@@ -182,23 +257,26 @@ export class KitchenTicketService {
 
     const [update, log] = await Promise.all([
       this.db.from('ticket').update({ current_stage: toDbStage[next] }).eq('ticket_id', dbId),
-      this.db
-        .from('stage_transition')
-        .insert({ ticket_id: dbId, stage: toDbStage[next], changed_at: changedAt.toISOString() }),
+      this.db.from('stage_transition').insert({
+        ticket_id: dbId,
+        stage: toDbStage[next],
+        changed_at: changedAt.toISOString(),
+      }),
     ]);
 
     if (update.error || log.error) {
       console.error('Stage update failed', update.error ?? log.error);
       void this.load();
+      return;
     }
-        // Deduct ingredients once, when a QR ticket starts preparing.
-    // (POS tickets already start as "preparing", so they deduct at the cashier.)
-    if (!update.error && !log.error && next === 'Preparing' && ticket.source === 'QR') {
+
+    // POS inventory is deducted at the cashier. QR inventory is deducted when preparation starts.
+    if (next === 'Preparing' && ticket.source === 'QR') {
       this.inventory.deductStockForBill(
         ticketId,
         ticket.items
-          .filter((i) => i.menuItemId)
-          .map((i) => ({ menuItemId: i.menuItemId as string, quantity: i.quantity })),
+          .filter((item) => item.menuItemId && item.quantity > 0)
+          .map((item) => ({ menuItemId: item.menuItemId as string, quantity: item.quantity })),
       );
     }
   }

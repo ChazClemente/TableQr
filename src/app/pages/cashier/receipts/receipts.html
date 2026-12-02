@@ -67,6 +67,11 @@
             </div>
 
             <div class="flex items-center gap-1.5 flex-wrap">
+              @if (tx.billStatus === 'voided') {
+                <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border" style="background:#C0392B15; color:#C0392B; border-color:#C0392B40">Voided</span>
+              } @else if (tx.billStatus === 'partially_refunded') {
+                <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border" style="background:#B7791F15; color:#B7791F; border-color:#B7791F40">Refunded</span>
+              }
               <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide border"
                     [style.background]="tx.paymentMethod === 'cash' ? '#4A7C5915' : '#1E3A8A15'"
                     [style.color]="tx.paymentMethod === 'cash' ? '#4A7C59' : '#1E3A8A'"
@@ -91,18 +96,37 @@
         <div class="w-full max-w-sm fade-up">
           
           <div class="no-print flex items-center justify-between mb-4 px-2">
-            <div>
+                        <div>
               <h2 class="text-xl font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">
                 Receipt Details
               </h2>
               <p class="text-xs" style="color: #9B7B5A">Transaction #{{ sel.id }}</p>
+
+              @if (sel.billStatus === 'voided') {
+                <span class="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full" style="background:#C0392B15; color:#C0392B">VOIDED</span>
+              } @else if (sel.billStatus === 'partially_refunded') {
+                <span class="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full" style="background:#B7791F15; color:#B7791F">
+                  PARTIALLY REFUNDED · ₱{{ sel.refundedAmount?.toLocaleString() }}
+                </span>
+              }
             </div>
-            <button
-              (click)="handlePrint()"
-              class="flex items-center gap-2 text-xs px-4 py-2 rounded-lg font-bold shadow-sm transition-all hover:opacity-90 active:scale-95"
-              style="background: #7A3B1E; color: #FFF8EE; font-family: Lato;">
-              🖨 Print
-            </button>
+
+            <div class="flex items-center gap-2">
+              @if (sel.billStatus !== 'voided') {
+                <button
+                  (click)="openRefundModal()"
+                  class="text-xs px-4 py-2 rounded-lg font-bold border-2 transition-all hover:bg-red-50"
+                  style="border-color: #C0392B50; color: #C0392B; font-family: Lato;">
+                  Refund / Void
+                </button>
+              }
+              <button
+                (click)="handlePrint()"
+                class="flex items-center gap-2 text-xs px-4 py-2 rounded-lg font-bold shadow-sm transition-all hover:opacity-90 active:scale-95"
+                style="background: #7A3B1E; color: #FFF8EE; font-family: Lato;">
+                🖨 Print
+              </button>
+            </div>
           </div>
 
           <!-- THE PRINT TARGET -->
@@ -134,4 +158,100 @@
     </div>
 
   </div>
+  <!-- REFUND MODAL -->
+  @if (showRefundModal() && selected(); as sel) {
+    <div class="fixed inset-0 z-[60] flex items-center justify-center p-4" style="background: rgba(44,24,16,0.6); backdrop-filter: blur(4px);">
+      <div class="rounded-xl border shadow-2xl w-full max-w-md overflow-hidden fade-up" style="background: #FFF8EE; border-color: #C4A882;">
+
+        <div class="px-6 py-4 border-b text-center bg-red-50" style="border-color: #C0392B30;">
+          <h3 class="text-xl font-bold text-red-700" style="font-family: 'Playfair Display', serif;">Refund / Void</h3>
+          <p class="text-xs mt-1 text-red-600">Transaction #{{ sel.id }}</p>
+        </div>
+
+        <div class="p-5 space-y-4 max-h-[60vh] overflow-y-auto">
+
+          <!-- Mode toggle -->
+          <div class="flex gap-2">
+            <button (click)="refundMode.set('full')" class="flex-1 py-2 text-xs font-bold rounded-lg border-2"
+              [style.background]="refundMode() === 'full' ? '#C0392B10' : 'transparent'"
+              [style.color]="refundMode() === 'full' ? '#C0392B' : '#9B7B5A'"
+              [style.border-color]="refundMode() === 'full' ? '#C0392B' : '#C4A882'">
+              Void Whole Order
+            </button>
+            <button (click)="refundMode.set('partial')" class="flex-1 py-2 text-xs font-bold rounded-lg border-2"
+              [style.background]="refundMode() === 'partial' ? '#C0392B10' : 'transparent'"
+              [style.color]="refundMode() === 'partial' ? '#C0392B' : '#9B7B5A'"
+              [style.border-color]="refundMode() === 'partial' ? '#C0392B' : '#C4A882'">
+              Refund Items
+            </button>
+          </div>
+
+          <!-- Item picker (partial only) -->
+          @if (refundMode() === 'partial') {
+            <div class="space-y-2">
+              @for (item of sel.items; track $index) {
+  @if (remaining(item) > 0) {
+    <div class="flex items-center justify-between text-sm">
+      <span style="color: #2C1810; font-family: Lato">
+        {{ item.name }} (×{{ remaining(item) }})
+      </span>
+      <div class="flex items-center gap-2">
+        <button (click)="changeQty($index, -1, remaining(item))" class="w-7 h-7 rounded border font-bold" style="border-color: #C4A882; color: #7A3B1E">−</button>
+        <span class="w-5 text-center font-bold">{{ refundQty()[$index] ?? 0 }}</span>
+        <button (click)="changeQty($index, 1, remaining(item))" class="w-7 h-7 rounded border font-bold" style="border-color: #C4A882; color: #7A3B1E">+</button>
+      </div>
+    </div>
+  }
+}
+            </div>
+          }
+
+          <!-- Refund amount -->
+          <div class="flex justify-between items-center px-4 py-3 rounded-lg border border-dashed" style="background: #F4ECD8; border-color: #C4A882;">
+            <span class="text-xs font-bold uppercase tracking-wider" style="color: #9B7B5A">Refund Amount</span>
+            <span class="text-2xl font-bold" style="font-family: 'Playfair Display', serif; color: #C0392B">
+              ₱{{ refundAmount().toLocaleString() }}
+            </span>
+          </div>
+
+          <!-- Reason -->
+          <div>
+            <label class="text-xs font-bold uppercase tracking-wider block mb-1" style="color: #9B7B5A">Reason</label>
+            <input type="text" class="w-full text-sm px-3 py-2 rounded-lg border-2 outline-none"
+              style="background: #FFF8EE; color: #2C1810; border-color: #C4A882; font-family: Lato"
+              placeholder="e.g. Customer had to leave"
+              [value]="refundReason()"
+              (input)="refundReason.set($any($event.target).value); refundError.set('')" />
+          </div>
+
+          <!-- PIN -->
+          <div>
+            <label class="text-xs font-bold uppercase tracking-wider block mb-1 text-center" style="color: #9B7B5A">Manager PIN</label>
+            <input type="password" maxlength="4"
+              class="w-full text-center text-xl tracking-[0.5em] px-4 py-2 rounded-lg border-2 outline-none"
+              style="background: #FFF8EE; color: #2C1810; border-color: #C4A882;"
+              placeholder="••••"
+              [value]="refundPin()"
+              (input)="refundPin.set($any($event.target).value); refundError.set('')" />
+          </div>
+
+          @if (refundError()) {
+            <p class="text-xs text-center font-bold" style="color: #C0392B">{{ refundError() }}</p>
+          }
+        </div>
+
+        <div class="px-5 py-4 flex gap-3 border-t" style="border-color: #E8D5B0; background: #F4ECD8;">
+          <button (click)="closeRefundModal()" class="flex-1 py-2.5 text-sm font-bold rounded-lg border-2" style="border-color: #C4A882; color: #9B7B5A; font-family: Lato">
+            Cancel
+          </button>
+          <button (click)="confirmRefund()" [disabled]="processing()"
+            class="flex-1 py-2.5 text-sm font-bold rounded-lg shadow-sm hover:opacity-90 disabled:opacity-50"
+            style="background: #C0392B; color: #FFF8EE; font-family: 'Playfair Display', serif;">
+            {{ processing() ? 'Processing...' : 'Confirm Refund' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
 </app-cashier-layout>

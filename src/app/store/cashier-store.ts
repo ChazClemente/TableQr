@@ -184,7 +184,6 @@ export class CashierStore {
       const subtotal = Number(r.subtotal || 0);
       const discountAmount = Number(billData?.discount_amount || 0);
       
-      // Calculate service charge based on discounted amount
       const taxBase = subtotal - discountAmount;
       const serviceCharge = Math.round(taxBase * 0.05);
       
@@ -489,6 +488,16 @@ export class CashierStore {
     this.transactions.update(prev => [tx, ...prev]);
     this.bills.update(prev => prev.map(b => (b.id === billId ? { ...b, status: 'settled' as const } : b)));
     return tx;
+  }
+
+  // ─── NEW: VOID UNPAID BILL ───
+  async voidBill(billId: string) {
+    // 1. Delete the order from Supabase (this should cascade to bill and order_items)
+    const { error } = await this.sb.from('orders').delete().eq('order_id', billId);
+    if (error) throw error;
+
+    // 2. Remove from local state
+    this.bills.update(prev => prev.filter(b => b.id !== billId));
   }
 
   async applyDiscount(

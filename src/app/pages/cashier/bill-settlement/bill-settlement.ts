@@ -58,6 +58,11 @@ export class BillSettlement implements OnInit, OnDestroy {
   discountType = signal<DiscountType>('senior');
   discountIdNumber = signal('');
 
+  showVoidModal = signal(false);
+  managerPin = signal('');
+  pinError = signal('');
+  voiding = signal(false);
+
   tenderedNum = computed(() => parseFloat(this.tendered()) || 0);
   change = computed(() => {
     const sel = this.selected();
@@ -191,32 +196,24 @@ export class BillSettlement implements OnInit, OnDestroy {
     else this.handleCashSettle();
   }
 
-    async handleCashSettle() {
-    console.log('🟢 1. START: handleCashSettle triggered'); // ADD THIS
-    
+  async handleCashSettle() {
     const sel = this.selected();
-    if (!sel || !this.canSettle() || this.saving()) {
-      console.log('🔴 2. FAILED: Guard clause triggered (sel is null or cannot settle)'); // ADD THIS
-      return;
-    }
+    if (!sel || !this.canSettle() || this.saving()) return;
 
     this.saving.set(true);
     this.settleError.set(null);
     try {
-      console.log('🟡 3. ATTEMPTING: Calling store.settleBill...'); // ADD THIS
       const tx = await this.store.settleBill(sel.id, this.tenderedNum(), 'cash');
       
       if (!tx) {
-        console.log('🔴 4. FAILED: store.settleBill returned NULL'); // ADD THIS
         this.settleError.set('Payment could not be processed.');
         return;
       }
 
-      console.log('🟢 5. SUCCESS: Payment settled! Moving to postSettlement...'); // ADD THIS
       this.notif.show('Payment received successfully!', 'success');
       this.postSettlement(tx, sel);
     } catch (e) {
-      console.log('🔴 6. ERROR: Caught exception in handleCashSettle:', e); // ADD THIS
+      console.error(e);
       this.settleError.set('Could not settle the bill.');
     } finally {
       this.saving.set(false);
@@ -334,9 +331,40 @@ export class BillSettlement implements OnInit, OnDestroy {
     }
   }
 
-  private postSettlement(tx: any, sel: any) {
-    console.log('✅ Reached postSettlement! Deducting stock for order:', sel.id);
+  // NEW: Void the unpaid bill
+    openVoidModal() {
+    this.managerPin.set('');
+    this.pinError.set('');
+    this.showVoidModal.set(true);
+  }
 
+  closeVoidModal() {
+    this.showVoidModal.set(false);
+  }
+
+  async confirmVoid() {
+    if (this.managerPin() !== '1234') {
+      this.pinError.set('Incorrect Manager PIN.');
+      return;
+    }
+
+    const sel = this.selected();
+    if (!sel) return;
+
+    this.voiding.set(true);
+    try {
+      await this.store.voidBill(sel.id);
+      this.notif.show('Bill has been voided.', 'info');
+      this.closeVoidModal();
+    } catch (e) {
+      console.error(e);
+      this.pinError.set('Could not void the bill. Check connection.');
+    } finally {
+      this.voiding.set(false);
+    }
+  }
+
+  private postSettlement(tx: any, sel: any) {
     if (sel.source === 'pos') {
       this.kitchen.addTicket({
         id: `TKT-${sel.id}`,
@@ -354,7 +382,6 @@ export class BillSettlement implements OnInit, OnDestroy {
       });
     }
 
-    // POS tickets start as "preparing", so deduct here. QR tickets deduct at the KDS.
     if (sel.source === 'pos') {
       this.inventory.deductStockForBill(
         sel.id,

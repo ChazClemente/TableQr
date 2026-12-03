@@ -31,7 +31,6 @@ export const routes: Routes = [
       // Kitchen only
       { path: 'kds',          canActivate: [roleGuard(['kitchen'])], loadComponent: () => import('./pages/admin/kds/kds').then(m => m.Kds) },
       { path: 'stock',        canActivate: [roleGuard(['kitchen'])], loadComponent: () => import('./pages/admin/stock-control/stock-control').then(m => m.StockControl) },
-      { path: 'workload',     canActivate: [roleGuard(['kitchen'])], loadComponent: () => import('./pages/admin/workload/workload').then(m => m.Workload) },
       { path: 'fire-time',    canActivate: [roleGuard(['kitchen'])], loadComponent: () => import('./pages/admin/fire-time-advisor/fire-time-advisor').then(m => m.FireTimeAdvisor) },
       { path: 'substitution', canActivate: [roleGuard(['kitchen'])], loadComponent: () => import('./pages/admin/substitution-suggestion/substitution-suggestion').then(m => m.SubstitutionSuggestion) },
     ],

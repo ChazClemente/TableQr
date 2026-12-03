@@ -154,13 +154,13 @@
                 @if (stockStatus === 'unmapped') {
                   <span style="color: #9B7B5A">Recipe not linked</span>
                 } @else if (servings === 0) {
-                  <span class="font-bold" style="color: #C0392B">Out of stock · 0 servings</span>
+                  <span class="font-bold" style="color: #C0392B">Out of stock </span>
                 } @else if (stockStatus === 'critical') {
-                  <span class="font-bold" style="color: #C0392B">Critical stock · ~{{ servings }} servings</span>
+                  <span class="font-bold" style="color: #C0392B">Critical stock </span>
                 } @else if (stockStatus === 'low') {
-                  <span class="font-bold" style="color: #A66A00">Low stock · ~{{ servings }} servings</span>
+                  <span class="font-bold" style="color: #A66A00">Low stock </span>
                 } @else {
-                  <span class="font-bold" style="color: #4A7C59">Stock good · ~{{ servings }} servings</span>
+                  <span class="font-bold" style="color: #4A7C59">Stock good </span>
                 }
                 <button type="button" (click)="manageRecipe(item.id)" class="font-bold underline flex-shrink-0 hover:text-[#5C2E0A]" style="color: #7A3B1E">Recipe</button>
               </div>

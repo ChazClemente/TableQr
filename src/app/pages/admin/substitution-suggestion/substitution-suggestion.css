@@ -24,7 +24,7 @@
 .event-pill small { margin-top: 3px; color: #9b8e78; font: 8px Arial, sans-serif; }
 .next-event-btn { padding: 6px 8px; border: 1px solid #d9c5a4; border-radius: 4px; background: #fffdf8; color: #80643a; cursor: pointer; font: 700 7px Arial, sans-serif; white-space: nowrap; }
 .next-event-btn:hover { background: #f7efdf; }
-.metric-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+.metric-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
 .metric-card { min-width: 0; padding: 10px 12px; border: 1px solid #dfd1b9; border-radius: 5px; background: #fffaf2; }
 .metric-card small, .metric-card b, .metric-card span { display: block; }
 .metric-card small { color: #9b8d74; font: 700 7px Arial, sans-serif; letter-spacing: .09em; }
@@ -123,3 +123,5 @@
 /* Added: blend into AdminLayout (no own header/100vh box) */
 :host { min-height: 0; background: transparent; }
 .substitution-app { min-height: 0; }
+.log-more { display: block; margin: 10px auto 0; padding: 6px 14px; border: 1px solid #dfd1b9; border-radius: 4px; background: #fffaf2; color: #7a3b1e; font: 700 10px Arial, sans-serif; cursor: pointer; }
+.log-more:hover { background: #f4ecd8; }

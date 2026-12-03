@@ -167,8 +167,12 @@ export class IngredientMaster {
       this.adjustError = 'Please add a note when the reason is "Other".';
       return;
     }
-    await this.inventory.adjustStock(ing.id, next, this.adjustReason, this.adjustNote.trim());
-    this.adjustIng = null;
+   try {
+  await this.inventory.adjustStock(ing.id, next, this.adjustReason, this.adjustNote.trim());
+  this.adjustIng = null;
+} catch (error) {
+  this.adjustError = error instanceof Error ? error.message : 'Could not save the new stock.';
+}
   }
 
   adjustmentsFor(ingredientId: string) {

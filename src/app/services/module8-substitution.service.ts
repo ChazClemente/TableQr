@@ -5,8 +5,6 @@ import {
   Module8Suggestion, Module8SuggestionLog,
 } from '../core/models/module8.model';
 
-const one = <T>(v: T | T[] | null | undefined): T | null => Array.isArray(v) ? (v[0] ?? null) : (v ?? null);
-
 @Injectable({ providedIn: 'root' })
 export class Module8SubstitutionService {
   private readonly db = inject(SupabaseService).client;
@@ -60,7 +58,7 @@ export class Module8SubstitutionService {
         }];
       })
       .sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.rank - b.rank)
-      .slice(0, 2);
+      .slice(0, 1);
   }
 
   readonly acceptanceRate = computed(() => {
@@ -91,22 +89,27 @@ export class Module8SubstitutionService {
   }
 
   private async load(): Promise<boolean> {
-    const [menu, recipes, rules, sugg] = await Promise.all([
+    const [menu, recipes, ingNames, rules, sugg] = await Promise.all([
       this.db.from('menu').select('menu_id, menu_name, menu_category, price, stock_status, image_url').order('menu_id'),
-      this.db.from('recipe_item').select('menu_id, ingredient(name)'),
+      this.db.from('recipe_item').select('menu_id, ingredient_id'),
+      this.db.from('ingredients').select('id, name'),
       this.db.from('substitution_config_rule').select('*').order('updated_at', { ascending: false }),
       this.db.from('substitution_suggestion').select('*').order('shown_at', { ascending: false }).limit(200),
     ]);
-    if (menu.error || recipes.error || rules.error || sugg.error) {
-      console.error('Module 8 load failed', menu.error ?? recipes.error ?? rules.error ?? sugg.error);
+    if (menu.error || recipes.error || ingNames.error || rules.error || sugg.error) {
+      console.error('Module 8 load failed', menu.error ?? recipes.error ?? ingNames.error ?? rules.error ?? sugg.error);
       return false;
     }
 
+    // recipe_item now stores text ids (menu_id '69', ingredient_id 'ING-52'),
+    // so look the ingredient names up in the ingredients table instead of embedding the old table.
+    const nameById = new Map<string, string>((ingNames.data ?? []).map((i: any) => [String(i.id), String(i.name)]));
     const ingredientsByMenu = new Map<number, string[]>();
     for (const r of (recipes.data ?? []) as any[]) {
-      const name = one<{ name: string }>(r.ingredient)?.name;
+      const name = nameById.get(String(r.ingredient_id));
       if (!name) continue;
-      ingredientsByMenu.set(r.menu_id, [...(ingredientsByMenu.get(r.menu_id) ?? []), name.toLowerCase()]);
+      const key = Number(r.menu_id);
+      ingredientsByMenu.set(key, [...(ingredientsByMenu.get(key) ?? []), name.toLowerCase()]);
     }
 
     this.menuItems.set((menu.data ?? []).map((m: any) => ({
@@ -143,6 +146,13 @@ export class Module8SubstitutionService {
     const target = this.menuItems().find((item) => item.id === targetMenuItemId);
     if (!u || !target?.isAvailable || target.id === u.id || target.category !== u.category) {
       throw new Error('Choose an available substitute in the same category.');
+    }
+    // Only one preferred substitute per dish: the newest choice replaces the older one.
+    // (Two preferred rules would tie, and the dish that was already first would stay first.)
+    if (ruleType === 'preferred') {
+      const { error: oldPreferredError } = await this.db.from('substitution_config_rule')
+        .delete().eq('menu_id', u.id).eq('rule_type', 'preferred');
+      if (oldPreferredError) throw oldPreferredError;
     }
     // only one rule per (unavailable, target)
     const { error: deleteError } = await this.db.from('substitution_config_rule')
@@ -211,7 +221,7 @@ export class Module8SubstitutionService {
         || a.previousRank - b.previousRank
         || a.menuItem.id - b.menuItem.id,
       )
-      .slice(0, 2);
+      .slice(0, 1);
 
     if (!ranked.length) return;
 

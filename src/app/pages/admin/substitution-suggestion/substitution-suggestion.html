@@ -14,9 +14,8 @@
 
     <section class="metric-row" aria-label="Substitution process status">
       <article class="metric-card"><small>UNAVAILABLE ITEM</small><b>{{ unavailableItem()?.name ?? '—' }}</b><span>{{ unavailableItem()?.category }} &middot; </span></article>
-      <article class="metric-card"><small>RECOMMENDATIONS</small><b>{{ suggestions().length }}</b><span>Ranked available matches</span></article>
+      <article class="metric-card"><small>RECOMMENDED SUBSTITUTE</small><b>{{ suggestions().length }}</b><span>Shown on the customer menu</span></article>
       <article class="metric-card"><small>ACTIVE CHEF RULES</small><b>{{ rules().length }}</b><span>Editable configuration</span></article>
-      <article class="metric-card"><small>CUSTOMER OUTCOME</small><b>{{ acceptanceRate() === null ? 'Pending' : acceptanceRate() + '%' }}</b><span>{{ log().length }} recommendation records</span></article>
     </section>
 
     <section class="main-grid">
@@ -33,12 +32,11 @@
             <span class="unavailable-status">UNAVAILABLE</span>
           </article>
 
-          <div class="recommendation-heading"><div><b>Ranked available substitutes</b><small>Same category only; preferred rule, then shared ingredients</small></div><span>TOP {{ suggestions().length }}</span></div>
+          <div class="recommendation-heading"><div><b>Recommended substitute</b><small>Same category only. A dish you mark as preferred comes first.</small></div></div>
           @if (suggestions().length) {
             <div class="recommendation-list">
               @for (suggestion of suggestions(); track suggestion.menuItem.id) {
                 <article class="recommendation-card">
-                  <span class="suggestion-rank">{{ suggestion.rank }}</span>
                   <span class="dish-thumb">@if (suggestion.menuItem.imageUrl) { <img [src]="suggestion.menuItem.imageUrl" [alt]="suggestion.menuItem.name" /> } @else { {{ suggestion.menuItem.name.slice(0, 1) }} }</span>
                   <div class="suggestion-copy">
                     <div class="suggestion-name"><b>{{ suggestion.menuItem.name }}</b><strong>&#8369;{{ suggestion.menuItem.price }}</strong></div>
@@ -65,7 +63,7 @@
       <aside class="rules-panel panel">
         <header class="panel-header">
           <div><p class="eyebrow">HEAD CHEF &middot; CONFIGURATION</p><h2>Substitution rules</h2></div>
-          <span class="instant-badge">NEXT EVENT</span>
+        
         </header>
         <p class="rules-intro">Set preferences or exclusions whenever the menu changes. Saved rules apply to the next incoming event and do not interrupt a live customer choice.</p>
 
@@ -114,26 +112,29 @@
     </section>
 
     <section class="log-panel panel">
-      <header class="panel-header"><div><p class="eyebrow">PROCESS MONITORING</p><h2>Substitution outcome log</h2></div><span class="preview-badge">{{ log().length }} records</span></header>
-      @if (log().length) {
+      <header class="panel-header"><div><p class="eyebrow">HISTORY</p><h2>Substitution history</h2></div><span class="preview-badge">{{ history().length }} changes</span></header>
+      @if (history().length) {
         <div class="log-table-wrap">
           <table class="log-table">
-            <thead><tr><th>Unavailable item</th><th>Recommendation shown</th><th>Rank</th><th>Shown at</th><th>Customer outcome</th></tr></thead>
+            <thead><tr><th>Unavailable item</th><th>Recommended substitute</th><th>When</th></tr></thead>
             <tbody>
-              @for (entry of log(); track entry.id) {
+              @for (row of visibleHistory(); track row.key) {
                 <tr>
-                  <td>{{ menuItemName(entry.unavailableMenuItemId) }}</td>
-                  <td>{{ menuItemName(entry.suggestedMenuItemId) }}</td>
-                  <td>#{{ entry.rank }}</td>
-                  <td>{{ formatTime(entry.shownAt) }}</td>
-                  <td><span class="outcome" [class.accepted]="entry.accepted === true" [class.not-accepted]="entry.accepted === false">{{ outcome(entry.accepted) }}</span></td>
+                  <td>{{ row.dish }}</td>
+                  <td>{{ row.recommended }}</td>
+                  <td>{{ formatWhen(row.shownAt) }}</td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
+        @if (history().length > 6) {
+          <button type="button" class="log-more" (click)="toggleHistory()">
+            {{ showAllHistory() ? 'Show less' : 'Show all ' + history().length }}
+          </button>
+        }
       } @else {
-        <p class="empty-log">Recommendation display and customer outcomes will be recorded here.</p>
+        <p class="empty-log">Recommendations shown on the customer menu will be listed here.</p>
       }
     </section>
 

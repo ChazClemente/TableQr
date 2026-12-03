@@ -331,34 +331,44 @@ export class InventoryStore {
 
   /** Manual stock change with a reason. Updates the ingredient and writes an adjustment log entry. */
   async adjustStock(ingredientId: string, newStock: number, reason: AdjustmentReason, note: string) {
-    const ing = this.ingredients().find(i => i.id === ingredientId);
-    if (!ing) return;
-    const before = ing.currentStock;
+  const ing = this.ingredients().find(i => i.id === ingredientId);
+  if (!ing) return;
+  const before = ing.currentStock;
 
-    this.ingredients.update(list =>
-      list.map(i => (i.id === ingredientId ? { ...i, currentStock: newStock } : i)),
-    );
-    await this.sb.from('ingredients').update({ current_stock: newStock }).eq('id', ingredientId);
-
-    const { data } = await this.sb
-      .from('stock_adjustment')
-      .insert({ ingredient_id: ingredientId, before_qty: before, after_qty: newStock, reason, note })
-      .select()
-      .single();
-
-    this.stockAdjustments.update(list => [
-      {
-        id: String(data?.id ?? Date.now()),
-        ingredientId,
-        before,
-        after: newStock,
-        reason,
-        note,
-        createdAt: new Date(data?.created_at ?? Date.now()),
-      },
-      ...list,
-    ]);
+  // Save first. The screen only changes if the database accepted it.
+  const { error } = await this.sb.from('ingredients').upsert({
+    id: ing.id, name: ing.name, category: ing.category, uom: ing.uom,
+    unit_cost: ing.unitCost, supplier_id: ing.supplierId, current_stock: newStock,
+    safety_stock: ing.safetyStock, reorder_point: ing.reorderPoint, reorder_qty: ing.reorderQty,
+  });
+  if (error) {
+    console.error('Stock update failed', error);
+    throw new Error(error.message);
   }
+
+  this.ingredients.update(list =>
+    list.map(i => (i.id === ingredientId ? { ...i, currentStock: newStock } : i)),
+  );
+
+  const { data } = await this.sb
+    .from('stock_adjustment')
+    .insert({ ingredient_id: ingredientId, before_qty: before, after_qty: newStock, reason, note })
+    .select()
+    .single();
+
+  this.stockAdjustments.update(list => [
+    {
+      id: String(data?.id ?? Date.now()),
+      ingredientId,
+      before,
+      after: newStock,
+      reason,
+      note,
+      createdAt: new Date(data?.created_at ?? Date.now()),
+    },
+    ...list,
+  ]);
+}
   async saveIngredient(ing: Ingredient) {
     this.ingredients.update(list => {
       const exists = list.some(i => i.id === ing.id);

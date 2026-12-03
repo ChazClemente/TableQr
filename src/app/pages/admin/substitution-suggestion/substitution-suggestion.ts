@@ -100,6 +100,54 @@ export class SubstitutionSuggestion {
   ruleDescription = (r: Parameters<Module8SubstitutionService['ruleDescription']>[0]) =>
     this.substitution.ruleDescription(r);
 
+  // ─── Substitution history: one short row per change, newest first ───
+  readonly showAllHistory = signal(false);
+  private readonly HISTORY_PREVIEW = 6;
+
+  /** One row per batch of suggestions. A row is dropped when it recommends the same dish as the previous one for the same item. */
+  readonly history = computed(() => {
+    const batches = new Map<string, { dishId: number; shownAt: Date; topId: number; topRank: number }>();
+    for (const e of this.log()) {
+      const key = `${e.unavailableMenuItemId}|${e.shownAt.getTime()}`;
+      const b = batches.get(key);
+      if (!b) {
+        batches.set(key, { dishId: e.unavailableMenuItemId, shownAt: e.shownAt, topId: e.suggestedMenuItemId, topRank: e.rank });
+      } else if (e.rank < b.topRank) {
+        b.topId = e.suggestedMenuItemId;
+        b.topRank = e.rank;
+      }
+    }
+    const oldestFirst = [...batches.values()].sort((a, b) => a.shownAt.getTime() - b.shownAt.getTime());
+    const lastPick = new Map<number, number>();
+    const rows: { key: string; dish: string; recommended: string; shownAt: Date }[] = [];
+    for (const b of oldestFirst) {
+      if (lastPick.get(b.dishId) === b.topId) continue;
+      lastPick.set(b.dishId, b.topId);
+      rows.push({
+        key: `${b.dishId}|${b.shownAt.getTime()}`,
+        dish: this.menuItemName(b.dishId),
+        recommended: this.menuItemName(b.topId),
+        shownAt: b.shownAt,
+      });
+    }
+    return rows.reverse();
+  });
+
+  readonly visibleHistory = computed(() =>
+    this.showAllHistory() ? this.history() : this.history().slice(0, this.HISTORY_PREVIEW),
+  );
+
+  toggleHistory(): void {
+    this.showAllHistory.update((v) => !v);
+  }
+
+  /** "Today, 10:27 AM" or "Nov 24, 3:29 AM" */
+  formatWhen(d: Date): string {
+    const time = d.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
+    if (d.toDateString() === new Date().toDateString()) return `Today, ${time}`;
+    return `${d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}, ${time}`;
+  }
+
   formatTime(d: Date): string {
     return this.substitution.formatTime(d);
   }

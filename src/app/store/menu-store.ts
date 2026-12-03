@@ -1,6 +1,7 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import type { MenuItem, Category } from '../data/menu';
 import { SupabaseService } from './supabase.service';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 export interface ModifierOption { label: string; addPrice: number; }
 export interface Modifier { id: string; name: string; options: ModifierOption[]; required: boolean; }
 
@@ -18,6 +19,8 @@ export class MenuStore {
   
   // Store the category emojis here
   readonly categoryEmojis = signal<Record<string, string>>({});
+  private channel: RealtimeChannel | null = null;
+  private syncTimer = 0;
 
   // Dynamically extract categories from the loaded items
   readonly categories = computed(() => {
@@ -27,10 +30,11 @@ export class MenuStore {
 
   constructor() {
     this.load();
+    this.watch();
   }
 
   async load() {
-    this.loading.set(true);
+    if (this.items().length === 0) this.loading.set(true);
     
     // 1. Fetch the menu items
     const { data: menuData, error: menuError } = await this.sb
@@ -55,6 +59,7 @@ export class MenuStore {
             emojiMap[row.category] = row.emoji;
           }
         });
+        
         this.categoryEmojis.set(emojiMap);
       }
     } catch (e) {
@@ -120,4 +125,55 @@ export class MenuStore {
     if (error) throw error;
     this.items.update(list => list.map(item => item.id === id ? { ...item, available } : item));
   }
+    /** Realtime: stock changes show up on the POS instantly, no refresh. */
+  watch(): void {
+    if (this.channel) return;
+    this.channel = this.sb
+      .channel('cashier-menu-live')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'menu' }, (p: any) => {
+        this.patch(p.new);
+        this.queueSync();
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'menu' }, () => this.queueSync())
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'menu' }, () => this.queueSync())
+      .subscribe();
+  }
+
+  unwatch(): void {
+    window.clearTimeout(this.syncTimer);
+    if (this.channel) {
+      void this.sb.removeChannel(this.channel);
+      this.channel = null;
+    }
+  }
+
+  /** Apply the changed row right away, no waiting for a reload. */
+  private patch(r: any): void {
+    if (!r?.menu_id) return;
+    const id = String(r.menu_id);
+    this.items.update(list =>
+      list.map(i =>
+        i.id !== id
+          ? i
+          : {
+              ...i,
+              name: r.menu_name ?? i.name,
+              description: r.description ?? i.description,
+              price: r.price != null ? Number(r.price) : i.price,
+              category: (r.menu_category ?? i.category) as Category,
+              available: r.stock_status != null ? r.stock_status !== 'out_of_stock' : i.available,
+              image: r.image_url ?? i.image,
+              popular: r.popular != null ? !!r.popular : i.popular,
+            },
+      ),
+    );
+  }
+
+  /** Quiet full reload shortly after a change, as a safety net. */
+  private queueSync(): void {
+    window.clearTimeout(this.syncTimer);
+    this.syncTimer = window.setTimeout(() => void this.load(), 1500);
+  }
+
+
 }

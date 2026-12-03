@@ -205,6 +205,14 @@ export class PosTerminal {
   async handleConfirm() {
     const type = this.orderType();
     if (!this.cart().length || !type || this.saving()) return;
+        const soldOut = this.cart().filter(c => {
+      const live = this.menu.items().find(m => m.id === c.item.id);
+      return live && !live.available;
+    });
+    if (soldOut.length) {
+      this.saveError.set(`${soldOut.map(c => c.item.name).join(', ')} just went out of stock. Please remove it from the order.`);
+      return;
+    }
 
     const items: BillItem[] = this.cart().map(c => ({
       menuItemId: c.item.id,

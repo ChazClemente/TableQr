@@ -12,7 +12,7 @@ export const routes: Routes = [
     path: 'invalid-session',
     loadComponent: () => import('./guards/invalid.session').then(m => m.InvalidSession),
   },
-  // ADMIN + KITCHEN
+  // ADMIN (admin pages) + KITCHEN (kitchen pages) share this layout shell
   {
     path: 'admin',
     canActivate: [roleGuard(['admin', 'kitchen'])],
@@ -28,26 +28,26 @@ export const routes: Routes = [
       { path: 'audit',     canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin/audit-log/audit-log').then(m => m.AuditLog) },
       { path: 'analytics', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/admin/analytics/analytics').then(m => m.Analytics) },
 
-      // Admin + Kitchen
-      { path: 'kds',          canActivate: [roleGuard(['admin','kitchen'])], loadComponent: () => import('./pages/admin/kds/kds').then(m => m.Kds) },
-      { path: 'stock',        canActivate: [roleGuard(['admin','kitchen'])], loadComponent: () => import('./pages/admin/stock-control/stock-control').then(m => m.StockControl) },
-      { path: 'workload',     canActivate: [roleGuard(['admin','kitchen'])], loadComponent: () => import('./pages/admin/workload/workload').then(m => m.Workload) },
-      { path: 'fire-time',    canActivate: [roleGuard(['admin','kitchen'])], loadComponent: () => import('./pages/admin/fire-time-advisor/fire-time-advisor').then(m => m.FireTimeAdvisor) },
-      { path: 'substitution', canActivate: [roleGuard(['admin','kitchen'])], loadComponent: () => import('./pages/admin/substitution-suggestion/substitution-suggestion').then(m => m.SubstitutionSuggestion) },
+      // Kitchen only
+      { path: 'kds',          canActivate: [roleGuard(['kitchen'])], loadComponent: () => import('./pages/admin/kds/kds').then(m => m.Kds) },
+      { path: 'stock',        canActivate: [roleGuard(['kitchen'])], loadComponent: () => import('./pages/admin/stock-control/stock-control').then(m => m.StockControl) },
+      { path: 'workload',     canActivate: [roleGuard(['kitchen'])], loadComponent: () => import('./pages/admin/workload/workload').then(m => m.Workload) },
+      { path: 'fire-time',    canActivate: [roleGuard(['kitchen'])], loadComponent: () => import('./pages/admin/fire-time-advisor/fire-time-advisor').then(m => m.FireTimeAdvisor) },
+      { path: 'substitution', canActivate: [roleGuard(['kitchen'])], loadComponent: () => import('./pages/admin/substitution-suggestion/substitution-suggestion').then(m => m.SubstitutionSuggestion) },
     ],
   },
 
-  // CASHIER (+ admin)
-  { path: 'cashier/pos',      canActivate: [roleGuard(['admin','cashier'])], loadComponent: () => import('./pages/cashier/pos-terminal/pos-terminal').then(m => m.PosTerminal) },
-  { path: 'cashier/bills',    canActivate: [roleGuard(['admin','cashier'])], loadComponent: () => import('./pages/cashier/bill-settlement/bill-settlement').then(m => m.BillSettlement) },
-  { path: 'cashier/receipts', canActivate: [roleGuard(['admin','cashier'])], loadComponent: () => import('./pages/cashier/receipts/receipts').then(m => m.Receipts) },
-  { path: 'cashier/closing',  canActivate: [roleGuard(['admin','cashier'])], loadComponent: () => import('./pages/cashier/day-closing/day-closing').then(m => m.DayClosingComponent) },
+  // CASHIER only
+  { path: 'cashier/pos',      canActivate: [roleGuard(['cashier'])], loadComponent: () => import('./pages/cashier/pos-terminal/pos-terminal').then(m => m.PosTerminal) },
+  { path: 'cashier/bills',    canActivate: [roleGuard(['cashier'])], loadComponent: () => import('./pages/cashier/bill-settlement/bill-settlement').then(m => m.BillSettlement) },
+  { path: 'cashier/receipts', canActivate: [roleGuard(['cashier'])], loadComponent: () => import('./pages/cashier/receipts/receipts').then(m => m.Receipts) },
+  { path: 'cashier/closing',  canActivate: [roleGuard(['cashier'])], loadComponent: () => import('./pages/cashier/day-closing/day-closing').then(m => m.DayClosingComponent) },
 
   // Inventory
-  { path: 'inventory/ingredients', loadComponent: () => import('./pages/inventory/ingredient-master/ingredient-master').then(m => m.IngredientMaster) },
-  { path: 'inventory/recipes', loadComponent: () => import('./pages/inventory/recipe-mapping/recipe-mapping').then(m => m.RecipeMapping) },
-  { path: 'inventory/stock', loadComponent: () => import('./pages/inventory/stock-monitor/stock-monitor').then(m => m.StockMonitor) },
-  { path: 'inventory/purchase-orders', loadComponent: () => import('./pages/inventory/purchase-orders/purchase-orders').then(m => m.PurchaseOrders) },
+  { path: 'inventory/ingredients', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/inventory/ingredient-master/ingredient-master').then(m => m.IngredientMaster) },
+  { path: 'inventory/recipes', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/inventory/recipe-mapping/recipe-mapping').then(m => m.RecipeMapping) },
+  { path: 'inventory/stock', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/inventory/stock-monitor/stock-monitor').then(m => m.StockMonitor) },
+  { path: 'inventory/purchase-orders', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/inventory/purchase-orders/purchase-orders').then(m => m.PurchaseOrders) },
 
   // Customer
  // Customer (naka-nest sa CustomerLayout)

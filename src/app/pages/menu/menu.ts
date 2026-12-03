@@ -8,6 +8,7 @@ import { CartService } from '../../services/cart.service';
 import { MenuService } from '../../services/menu.service';
 import { supabase } from '../../services/supabase';
 import { Module8SubstitutionService } from '../../services/module8-substitution.service';
+import { pickSubstitute } from '../../shared/substitute';
 
 @Component({
   selector: 'app-menu',
@@ -94,6 +95,11 @@ export class Menu {
         const item = menuItems.get(String(suggestion.menuItem.id));
         return item?.available ? [{ item, suggestionId: suggestion.suggestionId }] : [];
       });
+      // Live fallback: no ranked row in the database yet, so suggest one right away.
+      if (!ranked.length) {
+        const fallback = pickSubstitute(unavailable, this.menu.items(), this.substitution.rules());
+        if (fallback) ranked.push({ item: fallback, suggestionId: 0 });
+      }
       if (ranked.length) out.set(String(unavailable.id), ranked);
     }
     return out;
@@ -101,6 +107,7 @@ export class Menu {
 
   async addSuggested(s: { item: MenuItem; suggestionId: number }) {
     this.handleAdd(s.item);
+    if (!s.suggestionId) return; // fallback suggestion, nothing to record
     try {
       const { error } = await supabase.from('substitution_suggestion')
         .update({ accepted: true })
@@ -125,7 +132,7 @@ export class Menu {
 
   constructor() {
     this.menu.load();
-    const iv = setInterval(() => this.menu.load(), 8000);
+    const iv = setInterval(() => this.menu.load(), 30000); // backup only, realtime handles live updates
     inject(DestroyRef).onDestroy(() => clearInterval(iv));
   }
   reload() {

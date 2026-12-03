@@ -4,10 +4,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { CartService } from '../../services/cart.service';
 import { OrnateLeaf } from '../../components/ornate-leaf/ornate-leaf';
+import { LiveMenuNotices } from '../live-menu-notices/live-menu-notices';
 
 @Component({
   selector: 'app-customer-layout',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, OrnateLeaf],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, OrnateLeaf, LiveMenuNotices],
   templateUrl: './customer-layout.html',
 })
 

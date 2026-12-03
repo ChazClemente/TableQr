@@ -1,17 +1,17 @@
 <div class="relative">
   <!-- Bell Button -->
-  <button 
-    (click)="toggleDropdown()" 
+  <button
+    (click)="toggleDropdown()"
     class="w-9 h-9 rounded-full shadow-sm flex items-center justify-center transition-all hover:scale-105 active:scale-95 relative"
     style="background: #FFF8EE; border: 1px solid #C4A882;">
-    
+
     <span class="text-sm">🔔</span>
-    
+
     <!-- Unread Badge -->
     @if (store.unreadCount() > 0) {
-      <div class="absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold text-white border-2" 
+      <div class="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold text-white border-2"
            style="background: #C0392B; border-color: #FFF8EE;">
-        {{ store.unreadCount() }}
+        {{ store.unreadCount() > 9 ? '9+' : store.unreadCount() }}
       </div>
     }
   </button>
@@ -20,7 +20,7 @@
   @if (isOpen()) {
     <div class="absolute top-11 right-0 w-80 rounded-xl shadow-2xl border overflow-hidden fade-up z-50"
          style="background: #FFF8EE; border-color: #C4A882;">
-      
+
       <!-- Dropdown Header -->
       <div class="px-4 py-3 border-b flex justify-between items-center" style="border-color: #E8D5B0; background: #F4ECD8;">
         <p class="text-xs font-bold uppercase tracking-widest" style="color: #7A3B1E">Notifications</p>
@@ -34,24 +34,42 @@
         }
         @for (notif of store.notifications(); track notif.id) {
           <div class="px-4 py-3 border-b flex items-start gap-3"
+               [class.cursor-pointer]="!!notif.link"
+               (click)="open(notif)"
                [style.background]="notif.read ? '#FFF8EE' : '#7A3B1E08'"
+               [style.border-left]="'3px solid ' + accent(notif.type)"
                style="border-color: #E8D5B0;">
-            
-            <span class="text-lg mt-0.5">
-              {{ notif.type === 'success' ? '✅' : (notif.type === 'warning' ? '⚠️' : '🔔') }}
-            </span>
-            
+
+            <span class="text-lg mt-0.5">{{ icon(notif.type) }}</span>
+
             <div class="flex-1">
               <p class="text-xs font-bold" style="font-family: Lato; color: #2C1810">
                 {{ notif.message }}
               </p>
               <p class="text-[10px] mt-1" style="color: #9B7B5A">
-                {{ notif.time | date: 'hh:mm a' }}
+                {{ notif.time | date: 'hh:mm a' }}@if (notif.link) { · Tap to open }
               </p>
             </div>
           </div>
         }
       </div>
+    </div>
+  }
+
+  <!-- Floating toasts (admin portal) -->
+  @if (toasts() && toastList().length > 0) {
+    <div class="fixed top-16 right-4 z-[60] flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]">
+      @for (t of toastList(); track t.id) {
+        <div class="fade-up rounded-lg shadow-xl px-4 py-3 flex items-start gap-3"
+             [class.cursor-pointer]="!!t.link"
+             (click)="open(t)"
+             style="background: #FFF8EE; border: 1px solid #C4A882;"
+             [style.border-left]="'4px solid ' + accent(t.type)">
+          <span class="text-lg leading-none mt-0.5">{{ icon(t.type) }}</span>
+          <p class="flex-1 text-xs font-bold leading-snug" style="font-family: Lato; color: #2C1810">{{ t.message }}</p>
+          <button (click)="$event.stopPropagation(); dismissToast(t.id)" class="text-xs leading-none" style="color: #9B7B5A">✕</button>
+        </div>
+      }
     </div>
   }
 </div>

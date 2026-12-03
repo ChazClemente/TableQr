@@ -39,7 +39,7 @@ export class Module9AvailabilityService {
 
   constructor() {
     const channel = this.db.channel('module9-live');
-    for (const table of ['stock_signal', 'availability_event']) {
+    for (const table of ['stock_signal', 'availability_event', 'menu']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => this.scheduleReload());
     }
     channel.subscribe();

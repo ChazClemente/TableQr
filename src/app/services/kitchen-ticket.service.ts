@@ -16,10 +16,20 @@ interface RefundItemRow {
   quantity: number;
 }
 
+interface PaymentRow {
+  payment_method: string;
+  payment_status: string;
+}
+
 interface BillRow {
   bill_status: string;
+  payment: PaymentRow[] | PaymentRow | null;
   refund: { refund_item: RefundItemRow[] | null }[] | null;
 }
+
+// E-wallet / QR methods: the kitchen should not see the order while the customer is still paying.
+const ONLINE_METHODS = ['gcash', 'maya', 'qrph'];
+const SETTLED_BILL_STATUSES = ['paid', 'partially_refunded', 'voided'];
 
 const DEFAULT_BENCHMARK_MINUTES = 25;
 
@@ -91,7 +101,7 @@ export class KitchenTicketService {
     const clock = window.setInterval(() => this.nowMs.set(Date.now()), 1000);
 
     const channel = this.db.channel('kds-live');
-    for (const table of ['ticket', 'ticket_item', 'stage_transition', 'bill']) {
+    for (const table of ['ticket', 'ticket_item', 'stage_transition', 'bill', 'payment']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, () =>
         this.scheduleReload(),
       );
@@ -134,6 +144,7 @@ export class KitchenTicketService {
             tables ( table_number ),
             bill (
               bill_status,
+              payment ( payment_method, payment_status ),
               refund ( refund_item ( order_item_id, quantity ) )
             )
           ),
@@ -159,7 +170,7 @@ export class KitchenTicketService {
       (benchmarks.data ?? []).map((b: any) => [b.category_name, b.benchmark_max_minutes]),
     );
 
-        const mapped: TicketBase[] = (tickets.data ?? []).flatMap((row: any) => {
+    const mapped: TicketBase[] = (tickets.data ?? []).flatMap((row: any) => {
       const order = one<any>(row.orders);
       const billRelation: BillRow | BillRow[] | null | undefined = order?.bill;
       const bills = Array.isArray(billRelation)
@@ -167,6 +178,21 @@ export class KitchenTicketService {
         : billRelation ? [billRelation] : [];
 
       const isVoided = bills.some((bill) => bill.bill_status === 'voided');
+
+      // Hold the ticket back until the bill is settled when:
+      //  - the customer started an online payment (GCash/Maya/QR) that is still pending, or
+      //  - it is a take-out order (pay first, then cook).
+      // Dine-in orders paid by cash / at the counter still reach the kitchen right away.
+      const isSettled = bills.some((bill) => SETTLED_BILL_STATUSES.includes(bill.bill_status));
+      const payments: PaymentRow[] = bills.flatMap((bill) =>
+        Array.isArray(bill.payment) ? bill.payment : bill.payment ? [bill.payment] : [],
+      );
+      const waitingOnlinePayment = payments.some(
+        (pay) => ONLINE_METHODS.includes(pay.payment_method) && pay.payment_status === 'pending',
+      );
+      const isTakeOut = /take/i.test(order?.order_type ?? '');
+      if (!isSettled && (waitingOnlinePayment || isTakeOut)) return [];
+
       const refundedByOrderItem = new Map<number, number>();
 
       for (const bill of bills) {
@@ -242,8 +268,8 @@ export class KitchenTicketService {
   async advanceStage(ticketId: string): Promise<void> {
     const ticket = this.ticketsState().find((t) => t.id === ticketId);
     if (!ticket || ticket.isVoided || !ticket.items.some((item) => item.quantity > 0)) {
-  return;
-}
+      return;
+    }
 
     const next = nextStageOf[ticket.stage];
     if (!next) return;

@@ -163,9 +163,12 @@ async restore(tableId: string): Promise<void> {
   }
 
   /** Fetch the latest order from the database (for refresh and polling). */
- async loadLatest(tableId: string): Promise<void> {
+async loadLatest(tableId: string): Promise<void> {
   const db = await this.orders.latest(tableId);
-  if (!db) return;
+  if (!db) {
+    this.order.set(null);   // walang order sa session na ito, huwag magpakita ng luma
+    return;
+  }
   const fromTickets = await this.ticketStatus(db.orderId);
   this.applyDb(tableId, db, fromTickets);
 }
@@ -228,5 +231,16 @@ private applyDb(tableId: string, db: DbLatestOrder, fromTickets: OrderStatus | n
     status,
     placedAt: sameOrder ? prev!.placedAt : new Date(),
   });
+}
+/** Kalimutan lahat ng tungkol sa nakaraang customer (bagong session). */
+reset(tableId?: string) {
+  this.stopTracking();
+  this.items.set([]);
+  this.order.set(null);
+  this.lastOrder.set(null);
+  this.cartTable.set(null);
+  try {
+    if (tableId) sessionStorage.removeItem(`orderqr_cart_${tableId}`);
+  } catch {}
 }
 }

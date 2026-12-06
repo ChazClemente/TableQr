@@ -30,17 +30,25 @@ export class BillSettlement implements OnInit, OnDestroy {
   private paymongoPublicKey = 'pk_test_JiDAPj2j4dFiJpyoDxxqY1Li:';
   private refreshInterval: any;
   private pollInterval: any;
-  private previousBillCount = 0;
+  private knownBillIds = new Set<string>();
 
   paymentMode = signal<'cash' | 'qr'>('cash');
   drawer = this.store.cashDrawer;
 
-  openBills = computed(() => this.store.bills().filter(b => b.status === 'open' || (b.status as any) === 'unpaid'));
+  openBills = computed(() =>
+  this.store.bills()
+    .filter(b => b.status === 'open' || (b.status as any) === 'unpaid')
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+);
 
   private highlighted = toSignal(
     this.route.queryParamMap.pipe(map(p => p.get('highlight'))),
     { initialValue: this.route.snapshot.queryParamMap.get('highlight') },
   );
+
+  private billLabel(b: any): string {
+  return `Bill ${b.id}`;
+}
 
   selectedId = signal<string | null>(this.highlighted() ?? this.openBills()[0]?.id ?? null);
   selected = computed(() => this.openBills().find(b => b.id === this.selectedId()) ?? null);
@@ -92,23 +100,27 @@ export class BillSettlement implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
-    this.previousBillCount = this.openBills().length;
+  this.knownBillIds = new Set(this.openBills().map(b => b.id));
 
-    this.refreshInterval = setInterval(async () => {
-      await this.store.loadOpenBills();
-      const currentCount = this.openBills().length;
+  this.refreshInterval = setInterval(async () => {
+    await this.store.loadOpenBills();
+    const bills = this.openBills();
 
-      if (currentCount > this.previousBillCount) {
-        const difference = currentCount - this.previousBillCount;
-        this.notif.show(`New bill(s) requested! (${difference})`, 'info');
-      }
-      this.previousBillCount = currentCount;
-
-      if (!this.selectedId() && this.openBills().length > 0) {
-        this.selectedId.set(this.openBills()[0].id);
-      }
-    }, 3000);
+    for (const b of bills) {
+  if (!this.knownBillIds.has(b.id)) {
+    this.notif.show('A bill has been requested', 'info', {
+      key: `requested-${b.id}`,
+      link: `/cashier/bills?highlight=${b.id}`,
+    });
   }
+}
+    this.knownBillIds = new Set(bills.map(b => b.id));
+
+    if (!this.selectedId() && bills.length > 0) {
+      this.selectedId.set(bills[0].id);
+    }
+  }, 1000);
+}
 
   ngOnDestroy() {
     if (this.refreshInterval) clearInterval(this.refreshInterval);
@@ -166,7 +178,9 @@ export class BillSettlement implements OnInit, OnDestroy {
         percent: 20,
         idNumber: this.discountIdNumber(),
       });
-      this.notif.show('Discount applied successfully!', 'success');
+      this.notif.show(`Discount applied to ${this.billLabel(sel)}`, 'success', {
+  link: `/cashier/bills?highlight=${sel.id}`,
+});
       this.closeDiscountModal();
     } catch (e) {
       console.error(e);
@@ -210,8 +224,11 @@ export class BillSettlement implements OnInit, OnDestroy {
         return;
       }
 
-      this.notif.show('Payment received successfully!', 'success');
-      this.postSettlement(tx, sel);
+      // handleCashSettle
+this.notif.show(`Bill ${tx.id} has been paid successfully!`, 'success', {
+  key: `paid-${sel.id}`,
+  link: `/cashier/receipts?receipt=${tx.id}`,
+});
     } catch (e) {
       console.error(e);
       this.settleError.set('Could not settle the bill.');
@@ -293,28 +310,37 @@ export class BillSettlement implements OnInit, OnDestroy {
     }
   }
 
-  private startPollingForPayment(orderId: string) {
-    this.stopPolling();
-    this.pollInterval = setInterval(async () => {
-      const { data, error } = await this.supabase
-        .from('bill')
-        .select('bill_status')
-        .eq('order_id', orderId);
+ private startPollingForPayment(orderId: string) {
+  this.stopPolling();
+  this.pollInterval = setInterval(async () => {
+    const { data, error } = await this.supabase
+      .from('bill')
+      .select('bill_id, bill_status')
+      .eq('order_id', orderId);
 
-      if (error) { console.error('Polling error:', error); return; }
+    if (error) { console.error('Polling error:', error); return; }
 
-      if (data?.some(b => b.bill_status === 'paid')) {
-        this.stopPolling();
-        this.qrCodeImage.set(null);
-        this.testUrl.set(null);
+    const paidRow = data?.find(b => b.bill_status === 'paid');
+    if (paidRow) {
+      this.stopPolling();
+      this.qrCodeImage.set(null);
+      this.testUrl.set(null);
 
-        const sel = this.selected(); 
-        await this.store.loadOpenBills(); 
-        this.notif.show('Payment received successfully!', 'success');
-        if (sel) this.postSettlement({ id: 'PAY-' + orderId, change: 0 }, sel);
-      }
-    }, 3000); 
-  }
+      const sel = this.selected();
+      await this.store.loadOpenBills();
+      await this.store.loadTransactions();
+      const txn = this.store.transactions().find(t => t.billId === String(paidRow.bill_id));
+
+      this.notif.show(
+        txn ? `Receipt ${txn.id} has been paid successfully!` : `Bill ${orderId} has been paid successfully!`,
+        'success',
+        { key: `paid-${orderId}`, link: txn ? `/cashier/receipts?receipt=${txn.id}` : undefined },
+      );
+
+      if (sel) this.postSettlement({ id: 'PAY-' + orderId, change: 0 }, sel);
+    }
+  }, 1000);
+}
 
   cancelQR() {
     this.qrCodeImage.set(null);
@@ -354,7 +380,9 @@ export class BillSettlement implements OnInit, OnDestroy {
     this.voiding.set(true);
     try {
       await this.store.voidBill(sel.id);
-      this.notif.show('Bill has been voided.', 'info');
+      this.notif.show(`${this.billLabel(sel)} has been voided.`, 'info', {
+  link: '/cashier/bills',
+});
       this.closeVoidModal();
     } catch (e) {
       console.error(e);

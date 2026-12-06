@@ -5,10 +5,13 @@ import { map } from 'rxjs';
 import { CartService } from '../../services/cart.service';
 import { OrnateLeaf } from '../../components/ornate-leaf/ornate-leaf';
 import { LiveMenuNotices } from '../live-menu-notices/live-menu-notices';
+import { NotificationPanel } from '../notification-panel/notification-panel';
+import { NotificationContainer } from '../notification-container/notification-container';
 
 @Component({
   selector: 'app-customer-layout',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, OrnateLeaf, LiveMenuNotices],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, OrnateLeaf, LiveMenuNotices, NotificationPanel, NotificationContainer],
+  
   templateUrl: './customer-layout.html',
 })
 

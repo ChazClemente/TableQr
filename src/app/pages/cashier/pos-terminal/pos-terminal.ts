@@ -102,12 +102,11 @@ export class PosTerminal {
     this.editingBillId.set(billId);
     this.orderType.set(data.order_type === 'dine-in' ? 'dine-in' : 'take-out');
     
-    // If loading a take-out order, reconstruct the label. Otherwise use the table number.
     if (data.order_type === 'take-out') {
-       this.tableLabel.set(`Take-Out #${data.table_id}`);
-    } else {
-       this.tableLabel.set(table ? table.number : `Table ${data.table_id}`);
-    }
+  this.tableLabel.set('Take-Out');
+} else {
+  this.tableLabel.set(table ? table.number : `Table ${data.table_id}`);
+}
     
     const cartLines: CartLine[] = (data.order_item || []).map((i: any) => {
       const menuItem = this.menu.items().find(m => String(m.id) === String(i.menu_id));
@@ -144,16 +143,9 @@ export class PosTerminal {
   total = computed(() => this.subtotal() + this.serviceCharge());
 
   handleOrderTypeSelect(e: { type: OrderType; label: string }) {
-    this.orderType.set(e.type);
-    
-    // Generate a random 3-digit number for take-out
-    if (e.type === 'take-out') {
-      const orderNum = Math.floor(Math.random() * 900) + 100;
-      this.tableLabel.set(`Take-Out #${orderNum}`);
-    } else {
-      this.tableLabel.set(e.label);
-    }
-  }
+  this.orderType.set(e.type);
+  this.tableLabel.set(e.type === 'take-out' ? 'Take-Out' : e.label);
+}
 
   handleOrderTypeClose() {
     this.router.navigate(['/cashier/bills']);

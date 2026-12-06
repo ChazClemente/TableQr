@@ -57,7 +57,7 @@
                   {{ tx.id }}
                 </div>
                 <div>
-                  <p class="text-xs font-bold capitalize" style="color: #2C1810">{{ tx.orderType }}</p>
+                  <p class="text-xs font-bold capitalize" style="color: #2C1810">{{ orderLabel(tx) }}</p>
                   <p class="text-[10px]" style="color: #9B7B5A">{{ tx.settledAt | date: 'MMM d, hh:mm a' }}</p>
                 </div>
               </div>

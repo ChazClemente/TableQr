@@ -1,11 +1,11 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { NotificationContainer } from '../notification-container/notification-container';
+import { NotificationPanel } from '../notification-panel/notification-panel';
 import { OrnateLeaf } from '../ornate-leaf/ornate-leaf';
 
 @Component({
   selector: 'app-cashier-layout',
-  imports: [RouterLink, NotificationContainer, OrnateLeaf],
+  imports: [RouterLink, NotificationPanel, OrnateLeaf],
   templateUrl: './cashier-layout.html',
 })
 export class CashierLayout {

@@ -5,6 +5,10 @@ import { MiniCalendar } from '../../../components/mini-calendar/mini-calendar';
 import { ReceiptView } from '../../../components/receipt-view/receipt-view';
 import { CashierStore, type Transaction, type BillItem } from '../../../store/cashier-store';
 import { NotificationStore } from '../../../store/notification-store';
+import { effect } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
+import { map } from 'rxjs';
 
 @Component({
   selector: 'app-receipts',
@@ -16,7 +20,12 @@ export class Receipts implements OnInit, OnDestroy {
   private notif = inject(NotificationStore);
   
   private refreshInterval: any;
-  private previousTxnCount = 0;
+
+  private route = inject(ActivatedRoute);
+private receiptParam = toSignal(
+  this.route.queryParamMap.pipe(map(p => p.get('receipt'))),
+  { initialValue: this.route.snapshot.queryParamMap.get('receipt') },
+);
 
   search = signal('');
   selectedId = signal<string | null>(null);
@@ -31,6 +40,8 @@ export class Receipts implements OnInit, OnDestroy {
     });
     return dates;
   });
+
+  
 
   selected = computed(() => this.filtered().find(t => t.id === this.selectedId()) ?? null);
   hasFilters = computed(() => !!this.search() || !!this.filterDate());
@@ -56,21 +67,18 @@ export class Receipts implements OnInit, OnDestroy {
   });
 
   ngOnInit() {
-    this.previousTxnCount = this.allTxns().length;
+  this.refreshInterval = setInterval(() => this.store.loadTransactions(), 5000);
+}
 
-    // Refresh every 5 seconds
-    this.refreshInterval = setInterval(async () => {
-      await this.store.loadTransactions();
-      
-      const currentCount = this.allTxns().length;
-
-      if (currentCount > this.previousTxnCount) {
-        this.notif.show('New payment received!', 'success');
-      }
-      
-      this.previousTxnCount = currentCount;
-    }, 5000); 
-  }
+constructor() {
+  effect(() => {
+    const id = this.receiptParam();
+    if (!id) return;
+    this.search.set('');
+    this.filterDate.set(null); // otherwise the date filter can hide it
+    this.selectedId.set(id);
+  });
+}
 
     // ─── REFUND STATE ───
   showRefundModal = signal(false);
@@ -106,6 +114,10 @@ export class Receipts implements OnInit, OnDestroy {
   clearSearch() {
     this.search.set('');
   }
+
+  orderLabel(tx: Transaction) {
+  return tx.orderType === 'take-out' ? `Take-Out #${tx.id}` : tx.orderType;
+}
 
   onDateSelect(date: string | null) {
     this.filterDate.set(date);
@@ -172,7 +184,10 @@ export class Receipts implements OnInit, OnDestroy {
         amount: this.refundAmount(),
         reason: this.refundReason().trim(),
       });
-      this.notif.show('Refund processed.', 'info');
+      this.notif.show(`Receipt ${sel.id} has been refunded`, 'info', {
+  key: `refund-${sel.id}-${Date.now()}`,
+  link: `/cashier/receipts?receipt=${sel.id}`,
+});
       this.closeRefundModal();
     } catch (e: any) {
       console.error(e);

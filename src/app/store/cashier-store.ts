@@ -176,17 +176,24 @@ export class CashierStore {
     const { data, error } = await this.sb
       .from('orders')
       .select(`
-        order_id, order_type, order_status, subtotal, table_id, created_at,
-        bill!inner ( bill_status, total_amount, discount_amount ),
-        order_item ( menu_id, quantity, item_subtotal, menu ( menu_name, menu_category ) )
-      `)
+  order_id, order_type, order_status, order_source, subtotal, table_id, created_at,
+  bill!inner ( bill_status, bill_requested, total_amount, discount_amount ),
+  order_item ( menu_id, quantity, item_subtotal, menu ( menu_name, menu_category ) )
+`)
       .eq('order_status', 'pending')
       .in('bill.bill_status', ['open', 'unpaid']); 
 
     if (error) { console.error("Error loading orders:", error); return; }
     
-    this.bills.set((data ?? []).map((r: any) => {
+   const visible = (data ?? []).filter((r: any) => {
+  const b = Array.isArray(r.bill) ? r.bill[0] : r.bill;
+  return r.order_source === 'pos' || b?.bill_requested === true;
+});
+
+this.bills.set(visible.map((r: any) => {
       const billData = Array.isArray(r.bill) ? r.bill[0] : r.bill;
+      
+      const isTakeOut = r.order_type !== 'dine-in';
       const table = this.tables().find(t => t.id === r.table_id);
 
       const subtotal = Number(r.subtotal || 0);
@@ -200,7 +207,9 @@ export class CashierStore {
       return {
         id: r.order_id,
         orderType: r.order_type === 'dine-in' ? 'dine-in' : 'take-out',
-        tableLabel: table ? table.number : (r.table_id ? `Table ${r.table_id}` : undefined),
+        tableLabel: isTakeOut
+  ? undefined
+  : table ? table.number : (r.table_id ? `Table ${r.table_id}` : undefined),
         source: 'pos',
         items: (r.order_item || []).map((i: any) => ({
           menuItemId: String(i.menu_id),
@@ -415,7 +424,9 @@ export class CashierStore {
     if (billError) throw billError;
 
     const bill: Bill = {
-      id: order.order_id, orderType, tableLabel, source, items,
+  id: order.order_id, orderType,
+  tableLabel: orderType === 'take-out' ? undefined : tableLabel,
+  source, items,
       subtotal, serviceCharge, discountAmount: 0, total,
       status: 'open', createdAt: new Date(),
     };
@@ -473,23 +484,36 @@ export class CashierStore {
     const now = new Date().toISOString();
 
     console.log('🔵 E. Updating orders and bills in DB...');
-    await this.sb.from('orders').update({ order_status: 'completed' }).eq('order_id', billId);
-    await this.sb.from('bill').update({ bill_status: 'paid' }).eq('bill_id', actualBillId);
+await this.sb.from('orders').update({ order_status: 'completed' }).eq('order_id', billId);
+await this.sb.from('bill').update({ bill_status: 'paid' }).eq('bill_id', actualBillId);
 
-    console.log('🔵 F. Inserting payment record...');
-    const { data: payment, error } = await this.sb.from('payment').insert({
-      bill_id: actualBillId, 
-      payment_method: paymentMethod, 
-      payment_status: 'completed', 
-      paid_at: now
-    }).select().single();
-    
-    if (error) {
-      console.log('🔴 G. FAILED: Payment insert error', error);
-      throw error;
-    }
+console.log('🔵 F. Saving payment record...');
+const { data: pending } = await this.sb
+  .from('payment')
+  .select('payment_id')
+  .eq('bill_id', actualBillId)
+  .eq('payment_status', 'pending')
+  .order('payment_id', { ascending: false })
+  .limit(1)
+  .maybeSingle();
 
-    console.log('🟢 H. SUCCESS: Payment inserted! Returning transaction.');
+const paymentFields = {
+  bill_id: actualBillId,
+  payment_method: paymentMethod,
+  payment_status: 'completed',
+  paid_at: now,
+};
+
+const { data: payment, error } = pending
+  ? await this.sb.from('payment').update(paymentFields).eq('payment_id', pending.payment_id).select().single()
+  : await this.sb.from('payment').insert(paymentFields).select().single();
+
+if (error) {
+  console.log('🔴 G. FAILED: Payment insert error', error);
+  throw error;
+}
+
+console.log('🟢 H. SUCCESS: Payment inserted! Returning transaction.');
     
     const tx: Transaction = {
       id: payment.payment_id, 

@@ -9,7 +9,7 @@ export interface OrderLine {
 
 export interface DbOrder {
   orderId: number;
-  code: string; // hal. ORD-000012
+  code: string; // shows the bill id, e.g. ORD-000098
   subtotal: number;
   total: number; // includes the service charge
   status: string;
@@ -42,11 +42,28 @@ export class OrderService {
   }
 
   static tokenKey(tableId: string): string {
-    return `orderqr_token_${tableId}`; // pareho sa sessionGuard
+    return `orderqr_token_${tableId}`; // same as sessionGuard
   }
 
   static code(orderId: number): string {
     return 'ORD-' + String(orderId).padStart(6, '0');
+  }
+
+  /** Same format, but built from the bill id so it matches the cashier side. */
+  static billCode(billId: number): string {
+    return 'ORD-' + String(billId).padStart(6, '0');
+  }
+
+  /** Looks up the bill id for an order. null if no bill row exists yet. */
+  private async billIdOf(orderId: number): Promise<number | null> {
+    const { data } = await supabase
+      .from('bill')
+      .select('bill_id')
+      .eq('order_id', orderId)
+      .order('bill_id', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return data?.bill_id ?? null;
   }
 
   async place(tableId: string, lines: OrderLine[]): Promise<DbOrder> {
@@ -60,9 +77,11 @@ export class OrderService {
 
     if (error) throw new Error(error.message);
 
+    const billId = await this.billIdOf(data.orderId);
+
     return {
       orderId: data.orderId,
-      code: OrderService.code(data.orderId),
+      code: OrderService.billCode(billId ?? data.orderId),
       subtotal: Number(data.subtotal),
       total: Number(data.total),
       status: data.status,
@@ -81,9 +100,11 @@ export class OrderService {
     if (error) throw new Error(error.message);
     if (!data) return null;
 
+    const billId = await this.billIdOf(data.orderId);
+
     return {
       orderId: data.orderId,
-      code: OrderService.code(data.orderId),
+      code: OrderService.billCode(billId ?? data.orderId),
       status: data.status,
       total: Number(data.total),
       items: (data.items ?? []).map((i: any) => ({

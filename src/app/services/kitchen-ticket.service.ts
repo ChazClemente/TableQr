@@ -17,6 +17,7 @@ interface RefundItemRow {
 }
 
 interface PaymentRow {
+  payment_id: number;
   payment_method: string;
   payment_status: string;
 }
@@ -139,14 +140,15 @@ export class KitchenTicketService {
           submission_timestamp,
           current_stage,
           orders (
+            order_id,
             order_type,
             order_source,
             tables ( table_number ),
             bill (
-              bill_status,
-              payment ( payment_method, payment_status ),
-              refund ( refund_item ( order_item_id, quantity ) )
-            )
+  bill_status,
+  payment ( payment_id, payment_method, payment_status ),
+  refund ( refund_item ( order_item_id, quantity ) )
+)
           ),
           ticket_item (
             order_item_id,
@@ -190,8 +192,7 @@ export class KitchenTicketService {
       const waitingOnlinePayment = payments.some(
         (pay) => ONLINE_METHODS.includes(pay.payment_method) && pay.payment_status === 'pending',
       );
-      const isTakeOut = /take/i.test(order?.order_type ?? '');
-      if (!isSettled && (waitingOnlinePayment || isTakeOut)) return [];
+      if (!isSettled) return [];
 
       const refundedByOrderItem = new Map<number, number>();
 
@@ -205,14 +206,21 @@ export class KitchenTicketService {
       }
 
       const table = one<any>(order?.tables);
-      const tableNumber = String(table?.table_number ?? '')
-        .trim()
-        .replace(/^table\s+/i, '')
-        .trim();
+const tableNumber = String(table?.table_number ?? '')
+  .trim()
+  .replace(/^table\s+/i, '')
+  .trim();
+const isTakeOut = /take/i.test(order?.order_type ?? '');
+const receiptNo = bills
+  .flatMap((bill) => Array.isArray(bill.payment) ? bill.payment : bill.payment ? [bill.payment] : [])
+  .find((pay) => pay.payment_status === 'completed' || pay.payment_status === 'verified')
+  ?.payment_id;
 
-      const submittedAt = new Date(row.submission_timestamp);
+const submittedAt = new Date(row.submission_timestamp);
       const items: KitchenTicketItem[] = [];
       let benchmark = 0;
+
+      
 
       for (const ti of row.ticket_item ?? []) {
         const originalQuantity: number = ti.quantity;
@@ -237,6 +245,8 @@ export class KitchenTicketService {
         });
       }
 
+      
+
       if (items.length === 0 && !isVoided) return [];
 
       const changes: number[] = (row.stage_transition ?? []).map((s: any) =>
@@ -252,7 +262,9 @@ export class KitchenTicketService {
       return [{
         id: `TKT-${String(row.ticket_id).padStart(3, '0')}`,
         source,
-        location: tableNumber ? `Table ${tableNumber}` : 'Counter',
+        location: isTakeOut
+  ? `Take-Out #${receiptNo ?? order?.order_id}`
+  : tableNumber ? `Table ${tableNumber}` : 'Counter',
         submittedAt,
         stage: toUiStage(row.current_stage),
         stageChangedAt,

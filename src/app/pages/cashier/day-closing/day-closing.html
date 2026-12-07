@@ -1,460 +1,701 @@
 <app-cashier-layout>
-  <div class="flex gap-6" style="height: calc(100vh - 120px);">
-    
-    <!-- LEFT COLUMN: Actions & Summary -->
-    <div class="flex flex-col min-w-0" style="width: 50%;">
-      
-      <!-- Header & Tabs -->
-      <div class="flex items-center justify-between mb-4">
+  <div class="flex gap-6 text-[#2C1810]" style="height: calc(100vh - 120px);">
+    <div class="flex w-1/2 min-w-0 flex-col">
+      <!-- Header and tabs -->
+      <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-2xl font-bold mb-1" style="font-family: 'Playfair Display', serif; color: #2C1810">
+          <h2 class="mb-1 text-2xl font-bold" style="font-family: 'Playfair Display', serif">
             End-of-Day Closing
           </h2>
-          <p class="text-xs" style="color: #9B7B5A">
-            Reconcile cash drawer for {{ today | date: 'EEEE, MMMM d, y' }}.
+          <p class="text-xs text-[#9B7B5A]">
+            Reconcile cash drawer for {{ today | date: 'EEEE, MMMM d, y' : '+0800' }}.
           </p>
+          <span
+            class="mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+            [style.background]="statusColor() + '20'"
+            [style.color]="statusColor()"
+          >
+            ● {{ statusLabel() }}
+          </span>
         </div>
 
-        <div class="flex bg-[#F4ECD8] p-1 rounded-lg border shadow-sm" style="border-color: #C4A882">
-          <button (click)="viewMode.set('today')" class="px-4 py-1.5 text-xs font-bold rounded-md transition-all" [style.background]="viewMode() === 'today' ? '#FFF8EE' : 'transparent'" [style.color]="viewMode() === 'today' ? '#7A3B1E' : '#9B7B5A'" [style.box-shadow]="viewMode() === 'today' ? '0 1px 2px rgba(0,0,0,0.1)' : 'none'">Today</button>
-          <button (click)="viewMode.set('history')" class="px-4 py-1.5 text-xs font-bold rounded-md transition-all" [style.background]="viewMode() === 'history' ? '#FFF8EE' : 'transparent'" [style.color]="viewMode() === 'history' ? '#7A3B1E' : '#9B7B5A'" [style.box-shadow]="viewMode() === 'history' ? '0 1px 2px rgba(0,0,0,0.1)' : 'none'">Past Reports</button>
+        <div class="flex rounded-lg border border-[#C4A882] bg-[#F4ECD8] p-1 shadow-sm"
+             role="group" aria-label="Closing views">
+          <button type="button" (click)="viewMode.set('today')"
+                  class="rounded-md px-3 py-1.5 text-xs font-bold"
+                  [attr.aria-pressed]="viewMode() === 'today'"
+                  [style.background]="viewMode() === 'today' ? '#FFF8EE' : 'transparent'"
+                  [style.color]="viewMode() === 'today' ? '#7A3B1E' : '#9B7B5A'">
+            Today
+          </button>
+          <button type="button" (click)="viewMode.set('history')"
+                  class="rounded-md px-3 py-1.5 text-xs font-bold"
+                  [attr.aria-pressed]="viewMode() === 'history'"
+                  [style.background]="viewMode() === 'history' ? '#FFF8EE' : 'transparent'"
+                  [style.color]="viewMode() === 'history' ? '#7A3B1E' : '#9B7B5A'">
+            Past Reports
+          </button>
+          <button type="button" (click)="viewMode.set('reports')"
+                  class="rounded-md px-3 py-1.5 text-xs font-bold"
+                  [attr.aria-pressed]="viewMode() === 'reports'"
+                  [style.background]="viewMode() === 'reports' ? '#FFF8EE' : 'transparent'"
+                  [style.color]="viewMode() === 'reports' ? '#7A3B1E' : '#9B7B5A'">
+            Reports
+          </button>
         </div>
-      </div>
+      </header>
 
-      <!-- TODAY VIEW -->
       @if (viewMode() === 'today') {
-        
-        <!-- Daily sales summary (Modern Cards) -->
-        <div class="grid grid-cols-2 gap-3 mb-5">
-          @for (c of cards(); track c.label) {
-            <div class="rounded-xl border p-4 shadow-sm" style="background: #FFF8EE; border-color: #C4A882">
-              <p class="text-xs font-bold uppercase tracking-wider mb-1" style="color: #9B7B5A">{{ c.label }}</p>
-              <p class="text-2xl font-bold" style="font-family: 'Playfair Display', serif" [style.color]="c.color">
-                {{ c.value }}
-              </p>
-            </div>
-          }
-        </div>
+        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+          <div class="grid grid-cols-2 gap-3">
+            @for (card of cards(); track card.label) {
+              <div class="rounded-xl border border-[#C4A882] bg-[#FFF8EE] p-4 shadow-sm">
+                <p class="mb-1 text-xs font-bold uppercase tracking-wider text-[#9B7B5A]">
+                  {{ card.label }}
+                </p>
+                <p class="text-2xl font-bold" style="font-family: 'Playfair Display', serif"
+                   [style.color]="card.color">
+                  {{ card.value }}
+                </p>
+              </div>
+            }
+          </div>
 
-        <!-- Closing Flow -->
-        <div class="flex-1 overflow-y-auto pr-1">
-          @switch (state()) {
-            @case ('idle') {
-              <div class="rounded-xl border p-6 shadow-sm" style="background: #FFF8EE; border-color: #C4A882">
-                <div class="mb-5">
-                  <p class="text-lg font-bold mb-1" style="font-family: 'Playfair Display', serif; color: #2C1810">
-                    Cash Drawer Reconciliation
+          @if (closing(); as c) {
+            <!-- Saved closing for today -->
+            <div class="fade-up">
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-xl font-bold" style="font-family: 'Playfair Display', serif">
+                    Closing Report
+                  </h3>
+                  <p class="mt-1 text-xs text-[#4A7C59]">
+                    ✓ Day closed at {{ c.closedAt | date: 'hh:mm a' : '+0800' }} by {{ c.closedBy }}
                   </p>
-                  <div class="flex gap-3 mt-3">
-                    <div class="flex-1 bg-[#F4ECD8] p-3 rounded-lg">
-                      <p class="text-xs" style="color: #9B7B5A">Opening Balance</p>
-                      <p class="font-bold text-lg" style="font-family: 'Playfair Display', serif; color: #2C1810">
-                        ₱{{ cashDrawer().openingBalance.toLocaleString() }}
-                      </p>
-                    </div>
-                    <div class="flex-1 bg-[#F4ECD8] p-3 rounded-lg">
-                      <p class="text-xs" style="color: #9B7B5A">Expected on Hand</p>
-                      <p class="font-bold text-lg" style="font-family: 'Playfair Display', serif; color: #7A3B1E">
-                        ₱{{ summary().expectedDrawer.toLocaleString() }}
-                      </p>
-                    </div>
-                  </div>
                 </div>
-
-                @if (openBills() > 0) {
-                  <div class="text-xs mb-5 px-4 py-3 rounded-lg border border-dashed flex items-start gap-2" style="background: #D4A84310; border-color: #D4A84350; color: #8B6914">
-                    <span class="text-base">⚠</span>
-                    <p><strong>{{ openBills() }} open bill{{ openBills() !== 1 ? 's' : '' }}</strong> not settled yet. Settle them first, or they'll be flagged in the closing report.</p>
-                  </div>
-                }
-
-                <button (click)="state.set('counting')" class="w-full py-4 text-base font-bold rounded-lg transition-all hover:opacity-90 shadow-sm" style="background: linear-gradient(135deg, #5C2E0A, #7A3B1E); color: #FFF8EE; font-family: 'Playfair Display', serif">
-                  Begin Cash Count →
+                <button type="button" (click)="handlePrint()"
+                        class="rounded-lg border border-[#C4A882] bg-[#FFF8EE] px-4 py-2 text-xs font-bold text-[#5C2E0A] hover:bg-[#F4ECD8]">
+                  🖨 Print PDF
                 </button>
               </div>
-            }
 
-            @case ('counting') {
-              <div class="rounded-xl border p-6 space-y-5 shadow-sm" style="background: #FFF8EE; border-color: #C4A882">
-                <p class="text-lg font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">
-                  Enter Actual Cash Count
-                </p>
-
-                <div class="grid grid-cols-2 gap-4 text-xs p-4 rounded-xl" style="background: #F4ECD8">
-                  <div>
-                    <p style="color: #9B7B5A">Opening Balance</p>
-                    <p class="font-bold text-lg mt-1" style="font-family: 'Playfair Display', serif; color: #2C1810">
-                      ₱{{ cashDrawer().openingBalance.toLocaleString() }}
-                    </p>
-                  </div>
-                  <div>
-                    <p style="color: #9B7B5A">Cash Sales Collected</p>
-                    <p class="font-bold text-lg mt-1" style="font-family: 'Playfair Display', serif; color: #2C1810">
-                      ₱{{ summary().totalCash.toLocaleString() }}
-                    </p>
-                  </div>
-                  <div class="col-span-2 pt-3 border-t" style="border-color: #C4A882">
-                    <p style="color: #9B7B5A">Expected Cash on Hand</p>
-                    <p class="font-bold text-2xl mt-1" style="font-family: 'Playfair Display', serif; color: #7A3B1E">
-                      ₱{{ summary().expectedDrawer.toLocaleString() }}
-                    </p>
-                  </div>
+              <div id="print-report" class="space-y-3 rounded-xl border border-[#C4A882] bg-white p-6 font-mono text-xs shadow-sm">
+                <div class="space-y-1 border-b border-dashed border-[#C4A882] pb-4 text-center">
+                  <p class="text-lg font-bold" style="font-family: 'Playfair Display', serif">
+                    Kainan Kay Aling Nene
+                  </p>
+                  <p class="text-[#9B7B5A]">END-OF-DAY CLOSING REPORT</p>
+                  <p class="text-[#9B7B5A]">{{ c.businessDate | date: 'EEEE, MMMM d, y' }}</p>
+                  <p class="text-[#9B7B5A]">Generated at {{ c.closedAt | date: 'hh:mm a' : '+0800' }}</p>
                 </div>
 
-                <div>
-                  <label class="text-xs font-bold tracking-widest uppercase block mb-2" style="color: #9B7B5A">
-                    Actual Cash Counted
-                  </label>
-                  <div class="relative">
-                    <span class="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold" style="font-family: 'Playfair Display', serif; color: #9B7B5A">₱</span>
-                    <input type="number" class="w-full text-3xl font-bold pl-10 pr-4 py-3 rounded-lg border-2 outline-none transition-colors" style="border-color: #C4A882; background: #FFF8EE; color: #2C1810; font-family: 'Playfair Display', serif" placeholder="0.00" [value]="actualCash()" (input)="onActualCash($event)" />
-                  </div>
-                </div>
-
-                @if (canClose()) {
-                  <div class="px-5 py-4 rounded-xl border shadow-sm" [style.background]="hasDiscrepancy() ? (discrepancy() < 0 ? '#C0392B10' : '#D4A84310') : '#4A7C5910'" [style.border-color]="hasDiscrepancy() ? (discrepancy() < 0 ? '#C0392B50' : '#D4A84350') : '#4A7C5950'">
-                    <div class="flex justify-between items-center">
-                      <span class="text-sm font-bold uppercase tracking-wide" [style.color]="discrepancyColor()">
-                        {{ hasDiscrepancy() ? (discrepancy() < 0 ? 'Cash Short' : 'Cash Over') : 'Balanced' }}
-                      </span>
-                      <span class="text-3xl font-bold" style="font-family: 'Playfair Display', serif" [style.color]="discrepancyColor()">
-                        {{ discrepancy() >= 0 ? '+' : '' }}₱{{ discrepancy().toLocaleString() }}
-                      </span>
-                    </div>
+                @for (row of reportRows(); track row[0]) {
+                  <div class="flex justify-between">
+                    <span class="text-[#9B7B5A]">{{ row[0] }}</span>
+                    <span class="font-bold">{{ row[1] }}</span>
                   </div>
                 }
 
-                <p class="text-xs text-center" style="color: #9B7B5A">Once the day is closed, today's report is final.</p>
-
-                @if (error()) {
-                  <p class="text-xs font-bold text-center" style="color: #C0392B">{{ error() }}</p>
-                }
-
-                <div class="flex gap-3">
-                  <button (click)="state.set('idle')" [disabled]="saving()" class="flex-1 py-3 text-sm font-bold rounded-lg border-2 transition-colors hover:bg-[#F4ECD8]" style="border-color: #C4A882; color: #7A3B1E; font-family: Lato">
-                    Cancel
-                  </button>
-                  <button (click)="initiateCloseDay()" [disabled]="!canClose() || saving()" class="flex-[2] py-3 text-sm font-bold rounded-lg shadow-sm transition-all hover:opacity-90 disabled:opacity-40" style="background: #7A3B1E; color: #FFF8EE; font-family: 'Playfair Display', serif">
-                    {{ saving() ? 'Closing…' : 'Close Day & Generate Report →' }}
-                  </button>
+                <div class="space-y-1 border-t border-dashed border-[#C4A882] pt-3">
+                  <p class="font-bold uppercase tracking-wider text-[#9B7B5A]">Payment Breakdown</p>
+                  <div class="flex justify-between">
+                    <span>Cash</span><span>₱{{ c.cashSales.toLocaleString() }}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span>E-Wallet</span><span>₱{{ c.ewalletSales.toLocaleString() }}</span>
+                  </div>
                 </div>
-              </div>
-            }
 
-            @case ('report') {
-              @let c = closing()!;
-              <div class="fade-up">
-                <div class="flex items-center justify-between mb-3">
-                  <div>
-                    <h3 class="text-xl font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">
-                      Closing Report
-                    </h3>
-                    <p class="text-xs mt-1" style="color: #4A7C59">
-                      ✓ Day closed at {{ c.closedAt | date: 'hh:mm a' }} by {{ c.closedBy }}
+                <div class="space-y-1 border-t border-dashed border-[#C4A882] pt-3">
+                  <p class="font-bold uppercase tracking-wider text-[#9B7B5A]">Cash Reconciliation</p>
+                  <div class="flex justify-between">
+                    <span>Opening Balance</span><span>₱{{ c.openingBalance.toLocaleString() }}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span>Cash Collected</span><span>₱{{ c.cashSales.toLocaleString() }}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span>Cash In</span><span>+₱{{ c.cashIn.toLocaleString() }}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span>Cash Out</span><span>−₱{{ c.cashOut.toLocaleString() }}</span>
+                  </div>
+                  <div class="mt-2 flex justify-between font-bold">
+                    <span>Expected on Hand</span><span>₱{{ c.expectedCash.toLocaleString() }}</span>
+                  </div>
+                  <div class="flex justify-between font-bold">
+                    <span>Actual Count</span><span>₱{{ c.actualCash.toLocaleString() }}</span>
+                  </div>
+                  <div class="mt-2 flex justify-between border-t border-dashed border-[#C4A882] pt-2 text-sm font-bold"
+                       [style.color]="reportColor()">
+                    <span>Discrepancy</span>
+                    <span>{{ c.discrepancy < 0 ? '−' : '+' }}₱{{ (c.discrepancy < 0 ? -c.discrepancy : c.discrepancy).toLocaleString() }}</span>
+                  </div>
+                  @if (reportFlag()) {
+                    <p class="mt-2 rounded bg-[#C0392B10] p-2 text-[#C0392B]">
+                      ⚠ Cash {{ c.discrepancy < 0 ? 'short' : 'over' }}. Supervisor review required.
                     </p>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <button (click)="handlePrint()" class="text-xs px-4 py-2 rounded-lg border font-bold shadow-sm transition-all hover:bg-[#F4ECD8]" style="border-color: #C4A882; background: #FFF8EE; color: #5C2E0A; font-family: Lato">
-                      🖨 Print PDF
-                    </button>
-                  </div>
-                </div>
-
-                <div id="print-report" class="rounded-xl border p-6 font-mono text-xs space-y-3 shadow-sm bg-white" style="border-color: #C4A882; color: #2C1810; max-height: calc(100vh - 280px); overflow-y: auto;">
-                  <!-- Receipt Header -->
-                  <div class="text-center space-y-1 pb-4 border-b border-dashed" style="border-color: #C4A882">
-                    <p class="font-bold text-lg" style="font-family: 'Playfair Display', serif">Kainan Kay Aling Nene</p>
-                    <p style="color: #9B7B5A">END-OF-DAY CLOSING REPORT</p>
-                    <p style="color: #9B7B5A">{{ today | date: 'EEEE, MMMM d, y' }}</p>
-                    <p style="color: #9B7B5A">Generated: {{ c.closedAt | date: 'hh:mm a' }}</p>
-                  </div>
-
-                  <!-- Summary Rows -->
-                  @for (row of reportRows(); track row[0]) {
-                    <div class="flex justify-between">
-                      <span style="color: #9B7B5A">{{ row[0] }}</span>
-                      <span class="font-bold">{{ row[1] }}</span>
-                    </div>
                   }
+                  @if (c.openBills > 0) {
+                    <p class="mt-2 rounded bg-[#C0392B10] p-2 text-[#C0392B]">
+                      ⚠ {{ c.openBills }} bill(s) were still open at closing.
+                    </p>
+                  }
+                </div>
 
-                  <!-- Payment Breakdown -->
-                  <div class="border-t border-dashed pt-3 space-y-1" style="border-color: #C4A882">
-                    <p class="font-bold uppercase tracking-wider" style="color: #9B7B5A">Payment Breakdown</p>
-                    <div class="flex justify-between">
-                      <span style="color: #9B7B5A">Cash</span><span>₱{{ c.cashSales.toLocaleString() }}</span>
-                    </div>
-                    <div class="flex justify-between">
-                      <span style="color: #9B7B5A">E-Wallet</span><span>₱{{ c.ewalletSales.toLocaleString() }}</span>
-                    </div>
-                  </div>
-
-                  <!-- Cash Reconciliation -->
-                  <div class="border-t border-dashed pt-3 space-y-1" style="border-color: #C4A882">
-                    <p class="font-bold uppercase tracking-wider" style="color: #9B7B5A">Cash Reconciliation</p>
-                    <div class="flex justify-between">
-                      <span style="color: #9B7B5A">Opening Balance</span><span>₱{{ c.openingBalance.toLocaleString() }}</span>
-                    </div>
-                    <div class="flex justify-between">
-                      <span style="color: #9B7B5A">Cash Collected</span><span>₱{{ c.cashSales.toLocaleString() }}</span>
-                    </div>
-                    <div class="flex justify-between font-bold mt-2">
-                      <span style="color: #9B7B5A">Expected on Hand</span><span>₱{{ c.expectedCash.toLocaleString() }}</span>
-                    </div>
-                    <div class="flex justify-between font-bold">
-                      <span style="color: #9B7B5A">Actual Count</span><span>₱{{ c.actualCash.toLocaleString() }}</span>
-                    </div>
-                    <div class="flex justify-between font-bold border-t border-dashed pt-2 mt-2 text-sm" style="border-color: #C4A882" [style.color]="reportColor()">
-                      <span>Discrepancy</span>
-                      <span>{{ c.discrepancy >= 0 ? '+' : '' }}₱{{ c.discrepancy.toLocaleString() }}</span>
-                    </div>
-                    @if (reportFlag()) {
-                      <p class="p-2 rounded mt-2" style="background: #C0392B10; color: #C0392B">
-                        ⚠ FLAG: Cash {{ c.discrepancy < 0 ? 'short' : 'over' }} — requires supervisor review
-                      </p>
-                    }
-                    @if (c.openBills > 0) {
-                      <p class="p-2 rounded mt-2" style="background: #C0392B10; color: #C0392B">
-                        ⚠ {{ c.openBills }} bill(s) were still open at closing
-                      </p>
+                @if (c.denominations; as savedCounts) {
+                  <div class="space-y-1 border-t border-dashed border-[#C4A882] pt-3">
+                    <p class="font-bold uppercase tracking-wider text-[#9B7B5A]">Cash Count Breakdown</p>
+                    @for (d of denominations; track d) {
+                      @let count = savedCounts[d.toString()] ?? 0;
+                      @if (count > 0) {
+                        <div class="flex justify-between">
+                          <span>₱{{ d.toLocaleString() }} × {{ count }}</span>
+                          <span>₱{{ (d * count).toLocaleString() }}</span>
+                        </div>
+                      }
                     }
                   </div>
+                }
 
-                  <!-- Footer -->
-                  <div class="border-t border-dashed pt-4 text-center space-y-1" style="border-color: #C4A882">
-                    <p style="color: #9B7B5A">Closing Staff: {{ c.closedBy }}</p>
-                    <p class="font-bold mt-2" style="color: #C4A882">** CONFIDENTIAL — FOR INTERNAL USE ONLY **</p>
+                @if (c.notes) {
+                  <div class="space-y-1 border-t border-dashed border-[#C4A882] pt-3">
+                    <p class="font-bold uppercase tracking-wider text-[#9B7B5A]">Closing Notes</p>
+                    <p class="whitespace-pre-wrap break-words">{{ c.notes }}</p>
                   </div>
+                }
+
+                <div class="space-y-1 border-t border-dashed border-[#C4A882] pt-4 text-center">
+                  <p class="text-[#9B7B5A]">Closing Staff: {{ c.closedBy }}</p>
+                  <p class="font-bold text-[#9B7B5A]">CONFIDENTIAL · FOR INTERNAL USE ONLY</p>
                 </div>
               </div>
-            }
+            </div>
+          } @else if (state() === 'counting') {
+            <!-- Cash counting -->
+            <div class="space-y-5 rounded-xl border border-[#C4A882] bg-[#FFF8EE] p-6 shadow-sm">
+              <h3 class="text-lg font-bold" style="font-family: 'Playfair Display', serif">
+                Enter Actual Cash Count
+              </h3>
+
+              <div class="grid grid-cols-2 gap-4 rounded-xl bg-[#F4ECD8] p-4 text-xs">
+                <div>
+                  <p class="text-[#9B7B5A]">Opening Balance</p>
+                  <p class="mt-1 text-lg font-bold">₱{{ cashDrawer().openingBalance.toLocaleString() }}</p>
+                </div>
+                <div>
+                  <p class="text-[#9B7B5A]">Cash Sales Collected</p>
+                  <p class="mt-1 text-lg font-bold">₱{{ summary().totalCash.toLocaleString() }}</p>
+                </div>
+                <div>
+                  <p class="text-[#9B7B5A]">Cash In</p>
+                  <p class="mt-1 text-lg font-bold text-[#4A7C59]">+₱{{ summary().cashIn.toLocaleString() }}</p>
+                </div>
+                <div>
+                  <p class="text-[#9B7B5A]">Cash Out</p>
+                  <p class="mt-1 text-lg font-bold text-[#C0392B]">−₱{{ summary().cashOut.toLocaleString() }}</p>
+                </div>
+                <div class="col-span-2 border-t border-[#C4A882] pt-3">
+                  <p class="text-[#9B7B5A]">Expected Cash on Hand</p>
+                  <p class="mt-1 text-2xl font-bold text-[#7A3B1E]">
+                    ₱{{ summary().expectedDrawer.toLocaleString() }}
+                  </p>
+                </div>
+              </div>
+
+              <fieldset class="overflow-hidden rounded-lg border border-[#C4A882]" [disabled]="saving()">
+                <legend class="px-2 text-xs font-bold uppercase tracking-widest text-[#9B7B5A]">
+                  Cash Count
+                </legend>
+
+                @for (d of denominations; track d) {
+                  <div class="flex items-center gap-3 border-b border-[#E8D5B0] px-3 py-2">
+                    <label class="w-20 text-sm font-bold" [attr.for]="'cash-count-' + d">
+                      ₱{{ d.toLocaleString() }}
+                    </label>
+                    <span class="text-xs text-[#9B7B5A]" aria-hidden="true">×</span>
+                    <input type="number" min="0" step="1" inputmode="numeric" placeholder="0"
+                           class="w-20 rounded border-2 border-[#C4A882] bg-[#FFF8EE] px-2 py-1.5 text-center text-sm font-bold"
+                           [id]="'cash-count-' + d"
+                           [value]="counts()[d] || ''"
+                           (input)="setCount(d, $event)" />
+                    <span class="flex-1 text-right text-sm text-[#7A3B1E]">
+                      ₱{{ subtotal(d).toLocaleString() }}
+                    </span>
+                  </div>
+                }
+
+                <div class="flex items-center justify-between gap-2 bg-[#F4ECD8] px-4 py-3">
+                  <span class="text-xs font-bold uppercase tracking-wider text-[#9B7B5A]">Total Actual Cash</span>
+                  <span class="text-2xl font-bold" style="font-family: 'Playfair Display', serif">
+                    ₱{{ actualNum().toLocaleString() }}
+                  </span>
+                </div>
+              </fieldset>
+
+              <div>
+                <label for="closing-notes" class="mb-2 block text-xs font-bold uppercase tracking-widest text-[#9B7B5A]">
+                  Closing Notes (optional)
+                </label>
+                <textarea id="closing-notes" rows="3" maxlength="500"
+                          class="w-full resize-none rounded-lg border-2 border-[#C4A882] bg-[#FFF8EE] px-3 py-2 text-sm"
+                          placeholder="e.g. Cash short due to incorrect change"
+                          [disabled]="saving()" [value]="notes()" (input)="onNotes($event)"></textarea>
+              </div>
+
+              @if (actualNum() > 0) {
+                <div class="flex items-center justify-between rounded-xl border bg-[#F4ECD8] px-5 py-4"
+                     [style.border-color]="discrepancyColor()" [style.color]="discrepancyColor()">
+                  <span class="text-sm font-bold uppercase tracking-wide">
+                    {{ hasDiscrepancy() ? (discrepancy() < 0 ? 'Cash Short' : 'Cash Over') : 'Balanced' }}
+                  </span>
+                  <span class="text-2xl font-bold" style="font-family: 'Playfair Display', serif">
+                    {{ discrepancy() < 0 ? '−' : '+' }}₱{{ (discrepancy() < 0 ? -discrepancy() : discrepancy()).toLocaleString() }}
+                  </span>
+                </div>
+              }
+
+              <p class="text-center text-xs text-[#9B7B5A]">Today's closing report is final once saved.</p>
+
+              @if (error()) {
+                <p class="text-center text-xs font-bold text-[#C0392B]" role="alert">{{ error() }}</p>
+              }
+
+              <div class="flex gap-3">
+                <button type="button" (click)="state.set('idle')" [disabled]="saving()"
+                        class="flex-1 rounded-lg border-2 border-[#C4A882] py-3 text-sm font-bold text-[#7A3B1E] hover:bg-[#F4ECD8]">
+                  Cancel
+                </button>
+                <button type="button" (click)="initiateCloseDay()" [disabled]="!canClose()"
+                        class="flex-[2] rounded-lg bg-[#7A3B1E] py-3 text-sm font-bold text-[#FFF8EE] shadow-sm disabled:opacity-40">
+                  {{ saving() ? 'Closing…' : 'Close Day & Generate Report →' }}
+                </button>
+              </div>
+            </div>
+          } @else {
+            <!-- Before counting -->
+            <div class="rounded-xl border border-[#C4A882] bg-[#FFF8EE] p-6 shadow-sm">
+              <h3 class="mb-3 text-lg font-bold" style="font-family: 'Playfair Display', serif">
+                Cash Drawer Reconciliation
+              </h3>
+              <div class="mb-5 flex gap-3">
+                <div class="flex-1 rounded-lg bg-[#F4ECD8] p-3">
+                  <p class="text-xs text-[#9B7B5A]">Opening Balance</p>
+                  <p class="text-lg font-bold">₱{{ cashDrawer().openingBalance.toLocaleString() }}</p>
+                </div>
+                <div class="flex-1 rounded-lg bg-[#F4ECD8] p-3">
+                  <p class="text-xs text-[#9B7B5A]">Expected on Hand</p>
+                  <p class="text-lg font-bold text-[#7A3B1E]">₱{{ summary().expectedDrawer.toLocaleString() }}</p>
+                </div>
+              </div>
+
+              @if (openBills() > 0) {
+                <p class="mb-5 rounded-lg border border-dashed border-[#D4A84350] bg-[#D4A84310] px-4 py-3 text-xs text-[#8B6914]">
+                  ⚠ <strong>{{ openBills() }} open bill{{ openBills() === 1 ? '' : 's' }}</strong>
+                  will be flagged if still open at closing.
+                </p>
+              }
+
+              <button type="button" (click)="state.set('counting')"
+                      class="w-full rounded-lg bg-[#7A3B1E] py-4 text-base font-bold text-[#FFF8EE] shadow-sm hover:opacity-90">
+                Begin Cash Count →
+              </button>
+            </div>
           }
+
+          <!-- Cash movements -->
+          <div class="rounded-xl border border-[#C4A882] bg-[#FFF8EE] p-5 shadow-sm">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-lg font-bold" style="font-family: 'Playfair Display', serif">Cash Movements</h3>
+              <p class="text-xs text-[#9B7B5A]">
+                In <b class="text-[#4A7C59]">+₱{{ (closing()?.cashIn ?? summary().cashIn).toLocaleString() }}</b>
+                · Out <b class="text-[#C0392B]">−₱{{ (closing()?.cashOut ?? summary().cashOut).toLocaleString() }}</b>
+              </p>
+            </div>
+
+            @if (!closing()) {
+              <fieldset class="mb-4 space-y-2" [disabled]="moveSaving() || saving()">
+                <legend class="sr-only">Add cash movement</legend>
+
+                <div class="flex gap-2">
+                  <button type="button" (click)="moveType.set('in')"
+                          class="flex-1 rounded-lg border-2 py-2 text-xs font-bold"
+                          [attr.aria-pressed]="moveType() === 'in'"
+                          [style.background]="moveType() === 'in' ? '#4A7C5915' : 'transparent'"
+                          [style.color]="moveType() === 'in' ? '#4A7C59' : '#9B7B5A'"
+                          [style.border-color]="moveType() === 'in' ? '#4A7C59' : '#C4A882'">
+                    Cash In
+                  </button>
+                  <button type="button" (click)="moveType.set('out')"
+                          class="flex-1 rounded-lg border-2 py-2 text-xs font-bold"
+                          [attr.aria-pressed]="moveType() === 'out'"
+                          [style.background]="moveType() === 'out' ? '#C0392B15' : 'transparent'"
+                          [style.color]="moveType() === 'out' ? '#C0392B' : '#9B7B5A'"
+                          [style.border-color]="moveType() === 'out' ? '#C0392B' : '#C4A882'">
+                    Cash Out
+                  </button>
+                </div>
+
+                <div class="flex gap-2">
+                  <input type="number" min="0.01" step="0.01" placeholder="Amount" aria-label="Cash movement amount"
+                         class="w-28 rounded-lg border-2 border-[#C4A882] bg-[#FFF8EE] px-3 py-2 text-sm"
+                         [value]="moveAmount()"
+                         (input)="moveAmount.set($any($event.target).value); moveError.set(null)" />
+                  <input type="text" maxlength="100" placeholder="Reason (e.g. Additional change)"
+                         aria-label="Cash movement reason"
+                         class="min-w-0 flex-1 rounded-lg border-2 border-[#C4A882] bg-[#FFF8EE] px-3 py-2 text-sm"
+                         [value]="moveReason()"
+                         (input)="moveReason.set($any($event.target).value); moveError.set(null)" />
+                </div>
+
+                @if (moveError()) {
+                  <p class="text-xs font-bold text-[#C0392B]" role="alert">{{ moveError() }}</p>
+                }
+
+                <button type="button" (click)="addMovement()"
+                        class="w-full rounded-lg bg-[#7A3B1E] py-2 text-sm font-bold text-[#FFF8EE] shadow-sm disabled:opacity-40">
+                  {{ moveSaving() ? 'Saving…' : 'Add Cash Movement' }}
+                </button>
+              </fieldset>
+            }
+
+            @for (movement of cashMovements(); track movement.id) {
+              <div class="flex items-center justify-between gap-3 border-t border-[#E8D5B0] py-2 text-xs">
+                <div class="min-w-0">
+                  <p class="break-words font-bold">{{ movement.reason }}</p>
+                  <p class="text-[#9B7B5A]">
+                    {{ movement.at | date: 'hh:mm a' : '+0800' }} · {{ movement.cashier }}
+                  </p>
+                </div>
+                <span class="shrink-0 text-sm font-bold"
+                      [style.color]="movement.type === 'in' ? '#4A7C59' : '#C0392B'">
+                  {{ movement.type === 'in' ? '+' : '−' }}₱{{ movement.amount.toLocaleString() }}
+                </span>
+              </div>
+            } @empty {
+              <p class="py-2 text-center text-xs italic text-[#9B7B5A]">No cash movements today</p>
+            }
+          </div>
         </div>
       }
 
-      <!-- HISTORY VIEW -->
       @if (viewMode() === 'history') {
-        <div class="space-y-3 overflow-y-auto pr-1" style="max-height: calc(100vh - 200px);">
-          @if (pastClosings().length === 0) {
-            <div class="flex flex-col items-center justify-center py-12 opacity-50 border border-dashed rounded-xl" style="border-color: #C4A882;">
-              <span class="text-5xl mb-3">📁</span>
-              <p class="text-sm italic" style="color: #C4A882">No past closing reports found.</p>
-            </div>
-          }
+        <div class="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
           @for (report of pastClosings(); track report.businessDate) {
-            <div class="rounded-xl border p-4 flex items-center justify-between shadow-sm" style="background: #FFF8EE; border-color: #C4A882">
-              <div class="flex items-center gap-4">
-                <div class="w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg" style="background: #F4ECD8; color: #7A3B1E;">
-                  <span class="text-xs">{{ report.businessDate | date: 'MMM' }}</span>
-                  <span class="text-sm">{{ report.businessDate | date: 'd' }}</span>
-                </div>
-                <div>
-                  <p class="font-bold" style="font-family: 'Playfair Display', serif; color: #2C1810">
-                    {{ report.businessDate | date: 'MMMM d, y' }}
-                  </p>
-                  <p class="text-xs" style="color: #9B7B5A">Closed at {{ report.closedAt | date: 'hh:mm a' }} by {{ report.closedBy }}</p>
-                </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C4A882] bg-[#FFF8EE] p-4 shadow-sm">
+              <div>
+                <p class="font-bold" style="font-family: 'Playfair Display', serif">
+                  {{ report.businessDate | date: 'MMMM d, y' }}
+                </p>
+                <p class="text-xs text-[#9B7B5A]">
+                  Closed at {{ report.closedAt | date: 'hh:mm a' : '+0800' }} by {{ report.closedBy }}
+                </p>
               </div>
               <div class="flex items-center gap-4">
                 <div class="text-right">
-                  <p class="text-[10px] uppercase font-bold tracking-wider" style="color: #9B7B5A">Net Sales</p>
-                  <p class="font-bold text-base" style="color: #7A3B1E">₱{{ report.netSales.toLocaleString() }}</p>
+                  <p class="text-[10px] font-bold uppercase tracking-wider text-[#9B7B5A]">Net Sales</p>
+                  <p class="font-bold text-[#7A3B1E]">₱{{ report.netSales.toLocaleString() }}</p>
                 </div>
-                <button (click)="viewPastReport(report)" class="px-4 py-2 rounded-lg border text-xs font-bold transition-all hover:bg-[#F4ECD8]" style="border-color: #C4A882; color: #7A3B1E">
+                <button type="button" (click)="viewPastReport(report)"
+                        class="rounded-lg border border-[#C4A882] px-4 py-2 text-xs font-bold text-[#7A3B1E] hover:bg-[#F4ECD8]">
                   View Report
                 </button>
               </div>
             </div>
+          } @empty {
+            <p class="rounded-xl border border-dashed border-[#C4A882] py-12 text-center text-sm italic text-[#9B7B5A]">
+              No past closing reports found.
+            </p>
+          }
+        </div>
+      }
+
+      @if (viewMode() === 'reports') {
+        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+          <div class="flex flex-wrap items-center gap-3 rounded-xl border border-[#C4A882] bg-[#FFF8EE] p-4 shadow-sm">
+            <div class="flex rounded-lg border border-[#C4A882] bg-[#F4ECD8] p-1"
+                 role="group" aria-label="Report period">
+              <button type="button" (click)="reportType.set('daily'); periodReport.set(null); reportError.set(null)"
+                      class="rounded-md px-3 py-1 text-xs font-bold"
+                      [disabled]="reportLoading()"
+                      [attr.aria-pressed]="reportType() === 'daily'"
+                      [style.background]="reportType() === 'daily' ? '#FFF8EE' : 'transparent'"
+                      [style.color]="reportType() === 'daily' ? '#7A3B1E' : '#9B7B5A'">
+                Daily
+              </button>
+              <button type="button" (click)="reportType.set('monthly'); periodReport.set(null); reportError.set(null)"
+                      class="rounded-md px-3 py-1 text-xs font-bold"
+                      [disabled]="reportLoading()"
+                      [attr.aria-pressed]="reportType() === 'monthly'"
+                      [style.background]="reportType() === 'monthly' ? '#FFF8EE' : 'transparent'"
+                      [style.color]="reportType() === 'monthly' ? '#7A3B1E' : '#9B7B5A'">
+                Monthly
+              </button>
+            </div>
+
+            @if (reportType() === 'daily') {
+              <input type="date" aria-label="Report date"
+                     class="rounded border border-[#C4A882] bg-white px-2 py-1.5 text-xs text-[#7A3B1E]"
+                     [disabled]="reportLoading()" [value]="reportDate()"
+                     (change)="reportDate.set($any($event.target).value); periodReport.set(null); reportError.set(null)" />
+            } @else {
+              <input type="month" aria-label="Report month"
+                     class="rounded border border-[#C4A882] bg-white px-2 py-1.5 text-xs text-[#7A3B1E]"
+                     [disabled]="reportLoading()" [value]="reportMonth()"
+                     (change)="reportMonth.set($any($event.target).value); periodReport.set(null); reportError.set(null)" />
+            }
+
+            <button type="button" (click)="loadReport()" [disabled]="reportLoading()"
+                    class="rounded-lg bg-[#7A3B1E] px-4 py-2 text-xs font-bold text-[#FFF8EE] disabled:opacity-40">
+              {{ reportLoading() ? 'Loading…' : 'Generate' }}
+            </button>
+          </div>
+
+          @if (reportError()) {
+            <p class="text-xs font-bold text-[#C0392B]" role="alert">{{ reportError() }}</p>
+          }
+
+          @if (periodReport(); as r) {
+            <div class="flex justify-end gap-2">
+              <button type="button" (click)="exportCsv()"
+                      class="rounded-lg border border-[#C4A882] bg-[#FFF8EE] px-4 py-2 text-xs font-bold text-[#5C2E0A]">
+                ⬇ Export Excel (CSV)
+              </button>
+              <button type="button" (click)="handlePrint('print-period-report')"
+                      class="rounded-lg border border-[#C4A882] bg-[#FFF8EE] px-4 py-2 text-xs font-bold text-[#5C2E0A]">
+                🖨 Print PDF
+              </button>
+            </div>
+
+            <div id="print-period-report" class="space-y-2 rounded-xl border border-[#C4A882] bg-white p-5 font-mono text-xs shadow-sm">
+              <div class="border-b border-dashed border-[#C4A882] pb-3 text-center">
+                <p class="text-base font-bold" style="font-family: 'Playfair Display', serif">Kainan Kay Aling Nene</p>
+                <p class="text-[#9B7B5A]">{{ r.type === 'daily' ? 'DAILY' : 'MONTHLY' }} SALES REPORT</p>
+                <p class="text-[#9B7B5A]">{{ r.label }}</p>
+              </div>
+
+              <div class="flex justify-between"><span>Gross Sales</span><span>₱{{ r.grossSales.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Discounts</span><span>−₱{{ r.totalDiscounts.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Refunds</span><span>−₱{{ r.totalRefunds.toLocaleString() }}</span></div>
+              <div class="flex justify-between font-bold"><span>Net Sales</span><span>₱{{ r.netSales.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Cash Sales</span><span>₱{{ r.cashSales.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>E-Wallet Sales</span><span>₱{{ r.ewalletSales.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Service Charges</span><span>₱{{ r.serviceCharges.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Total Transactions</span><span>{{ r.totalTransactions }}</span></div>
+
+              <div class="space-y-1 border-t border-dashed border-[#C4A882] pt-2">
+                @if (r.type === 'monthly') {
+                  <p class="font-bold uppercase tracking-wider text-[#9B7B5A]">Daily Breakdown</p>
+                  @for (day of r.days; track day.date) {
+                    <div class="flex justify-between gap-3">
+                      <span>{{ day.date }} ({{ day.transactions }})</span>
+                      <span>₱{{ day.netSales.toLocaleString() }}</span>
+                    </div>
+                  } @empty {
+                    <p class="italic text-[#9B7B5A]">No sales this month</p>
+                  }
+                } @else {
+                  <p class="font-bold uppercase tracking-wider text-[#9B7B5A]">Transactions</p>
+                  @for (tx of r.txns; track tx.id) {
+                    <div class="flex justify-between gap-3">
+                      <span>Bill {{ tx.billId }} · {{ tx.paymentMethod }}</span>
+                      <span>₱{{ tx.total.toLocaleString() }}</span>
+                    </div>
+                    @if (tx.refundedAmount) {
+                      <div class="flex justify-between text-[#C0392B]">
+                        <span>Refunded</span><span>−₱{{ tx.refundedAmount.toLocaleString() }}</span>
+                      </div>
+                    }
+                  } @empty {
+                    <p class="italic text-[#9B7B5A]">No sales on this day</p>
+                  }
+                }
+              </div>
+            </div>
           }
         </div>
       }
     </div>
 
-    <!-- RIGHT COLUMN: Transactions -->
-    <div class="flex flex-col" style="width: 50%;">
-      <div class="mb-4 flex justify-between items-end">
+    <!-- Today's transaction list -->
+    <div class="flex w-1/2 min-w-0 flex-col">
+      <div class="mb-4 flex items-end justify-between gap-3">
         <div>
-          <label class="text-xs font-bold tracking-widest uppercase block mb-1" style="color: #9B7B5A">
-            Today's Transactions
-          </label>
-          <p class="text-xs" style="color: #9B7B5A">All settled bills for today.</p>
+          <h3 class="mb-1 text-xs font-bold uppercase tracking-widest text-[#9B7B5A]">Today's Transactions</h3>
+          <p class="text-xs text-[#9B7B5A]">All settled bills for today.</p>
         </div>
-        <span class="text-xs font-bold px-2 py-1 rounded bg-[#7A3B1E15] text-[#7A3B1E]">
+        <span class="rounded bg-[#7A3B1E15] px-2 py-1 text-xs font-bold text-[#7A3B1E]">
           {{ summary().todayTxns.length }} Total
         </span>
       </div>
 
-      <div class="rounded-xl border shadow-sm flex-1 overflow-hidden" style="background: #FFF8EE; border-color: #C4A882">
-        @if (summary().todayTxns.length === 0) {
-          <div class="flex flex-col items-center justify-center h-full opacity-50">
-            <span class="text-6xl mb-4">🧾</span>
-            <p class="text-sm italic" style="color: #C4A882; font-family: 'IM Fell English', serif">
-              No transactions today
-            </p>
-          </div>
-        } @else {
-          <div class="divide-y overflow-y-auto" style="border-color: #E8D5B0; max-height: calc(100vh - 200px);">
-            @for (tx of summary().todayTxns; track tx.id) {
-              <div class="px-5 py-3 flex items-center justify-between hover:bg-[#F4ECD8] transition-colors">
-                <div class="flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm" 
-                       style="background: #F4ECD8; color: #7A3B1E;">
-                    {{ tx.id }}
-                  </div>
-                  <div>
-                    <p class="text-sm font-bold capitalize" style="font-family: 'Playfair Display', serif; color: #2C1810">{{ tx.tableLabel ?? tx.orderType }}</p>
-                    <p class="text-[10px]" style="color: #9B7B5A">{{ tx.settledAt | date: 'hh:mm a' }}</p>
-                  </div>
-                </div>
-                                <div class="text-right">
-                  <p class="text-base font-bold" style="color: #7A3B1E; font-family: 'Playfair Display', serif">
-                    ₱{{ (tx.total - (tx.refundedAmount ?? 0)).toLocaleString() }}
-                  </p>
-                  @if (tx.refundedAmount) {
-                    <p class="text-[10px] font-bold" style="color: #C0392B">−₱{{ tx.refundedAmount.toLocaleString() }} refunded</p>
-                  }
-                  <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide border"
-                        [style.background]="tx.paymentMethod === 'cash' ? '#4A7C5915' : '#1E3A8A15'"
-                        [style.color]="tx.paymentMethod === 'cash' ? '#4A7C59' : '#1E3A8A'"
-                        [style.border-color]="tx.paymentMethod === 'cash' ? '#4A7C5940' : '#1E3A8A40'">
-                    {{ tx.paymentMethod }}
-                  </span>
-                </div>
+      <div class="min-h-0 flex-1 overflow-y-auto rounded-xl border border-[#C4A882] bg-[#FFF8EE] shadow-sm">
+        @for (tx of summary().todayTxns; track tx.id) {
+          <div class="flex items-center justify-between gap-3 border-b border-[#E8D5B0] px-5 py-3 hover:bg-[#F4ECD8]">
+            <div class="flex items-center gap-3">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F4ECD8] text-sm font-bold text-[#7A3B1E]">
+                {{ tx.id }}
               </div>
-            }
+              <div>
+                <p class="text-sm font-bold capitalize" style="font-family: 'Playfair Display', serif">
+                  {{ tx.tableLabel ?? tx.orderType }}
+                </p>
+                <p class="text-[10px] text-[#9B7B5A]">{{ tx.settledAt | date: 'hh:mm a' : '+0800' }}</p>
+              </div>
+            </div>
+
+            <div class="text-right">
+              <p class="text-base font-bold text-[#7A3B1E]" style="font-family: 'Playfair Display', serif">
+                ₱{{ (tx.total - (tx.refundedAmount ?? 0)).toLocaleString() }}
+              </p>
+              @if (tx.refundedAmount) {
+                <p class="text-[10px] font-bold text-[#C0392B]">−₱{{ tx.refundedAmount.toLocaleString() }} refunded</p>
+              }
+              <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                    [style.background]="tx.paymentMethod === 'cash' ? '#4A7C5915' : '#1E3A8A15'"
+                    [style.color]="tx.paymentMethod === 'cash' ? '#4A7C59' : '#1E3A8A'"
+                    [style.border-color]="tx.paymentMethod === 'cash' ? '#4A7C5940' : '#1E3A8A40'">
+                {{ tx.paymentMethod }}
+              </span>
+            </div>
+          </div>
+        } @empty {
+          <div class="flex h-full flex-col items-center justify-center text-[#9B7B5A]">
+            <span class="mb-4 text-6xl" aria-hidden="true">🧾</span>
+            <p class="text-sm italic">No transactions today</p>
           </div>
         }
       </div>
     </div>
-
   </div>
 
-  <!-- MODAL: View Past Report -->
+  <!-- Saved past closing -->
   @if (selectedPastReport(); as report) {
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(44,24,16,0.6); backdrop-filter: blur(4px);">
-      <div class="rounded-xl border shadow-2xl w-full max-w-md overflow-hidden flex flex-col fade-up" style="background: #FFF8EE; border-color: #C4A882;">
-        
-        <div class="px-5 py-4 border-b flex justify-between items-center" style="border-color: #E8D5B0; background: #F4ECD8">
-          <h3 class="font-bold text-lg" style="font-family: 'Playfair Display', serif; color: #2C1810">Closing Report</h3>
-          <button (click)="closePastReport()" class="text-2xl leading-none transition-colors hover:text-red-500" style="color: #9B7B5A">×</button>
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-[#2C181099] p-4 backdrop-blur-sm">
+      <div class="fade-up flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-[#C4A882] bg-[#FFF8EE] shadow-2xl"
+           role="dialog" aria-modal="true" aria-labelledby="past-report-title">
+        <div class="flex items-center justify-between border-b border-[#E8D5B0] bg-[#F4ECD8] px-5 py-4">
+          <h3 id="past-report-title" class="text-lg font-bold" style="font-family: 'Playfair Display', serif">
+            Closing Report
+          </h3>
+          <button type="button" (click)="closePastReport()" aria-label="Close report"
+                  class="text-2xl leading-none text-[#9B7B5A] hover:text-[#C0392B]">×</button>
         </div>
 
-        <div class="p-6 overflow-y-auto" style="max-height: 70vh; background-image: radial-gradient(#C4A882 1px, transparent 1px); background-size: 20px 20px;">
-          <!-- ADDED id="print-report" HERE -->
-          <div id="print-report" class="bg-[#FFF8EE] p-5 border rounded-lg shadow-sm" style="border-color: #C4A882;">
-            
-            <div class="text-center space-y-0.5 pb-4 border-b border-dashed" style="border-color: #C4A882">
-              <p class="font-bold text-base" style="font-family: 'Playfair Display', serif">Kainan Kay Aling Nene</p>
-              <p style="color: #9B7B5A" class="text-xs">END-OF-DAY CLOSING</p>
-              <p style="color: #9B7B5A" class="text-xs">{{ report.businessDate | date: 'MMMM d, y' }}</p>
+        <div class="max-h-[70vh] overflow-y-auto p-6">
+          <div id="print-past-report" class="space-y-3 rounded-lg border border-[#C4A882] bg-white p-5 font-mono text-xs shadow-sm">
+            <div class="border-b border-dashed border-[#C4A882] pb-4 text-center">
+              <p class="text-base font-bold" style="font-family: 'Playfair Display', serif">Kainan Kay Aling Nene</p>
+              <p class="text-[#9B7B5A]">END-OF-DAY CLOSING</p>
+              <p class="text-[#9B7B5A]">{{ report.businessDate | date: 'MMMM d, y' }}</p>
             </div>
 
-            <div class="space-y-2 py-4 text-xs font-mono">
-                <div class="flex justify-between">
-                  <span style="color: #9B7B5A">Total Transactions</span><span>{{ report.totalTransactions }}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span style="color: #9B7B5A">Gross Sales</span><span>₱{{ report.grossSales.toLocaleString() }}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span style="color: #9B7B5A">Total Discounts</span><span>-₱{{ report.totalDiscounts.toLocaleString() }}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span style="color: #9B7B5A">Total Refunds</span><span style="color: #C0392B">-₱{{ report.totalRefunds.toLocaleString() }}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span style="color: #9B7B5A">Net Sales</span><span>₱{{ report.netSales.toLocaleString() }}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span style="color: #9B7B5A">Service Charges</span><span>₱{{ report.serviceCharges.toLocaleString() }}</span>
-                </div>
+            <div class="space-y-1">
+              <div class="flex justify-between"><span>Total Transactions</span><span>{{ report.totalTransactions }}</span></div>
+              <div class="flex justify-between"><span>Gross Sales</span><span>₱{{ report.grossSales.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Total Discounts</span><span>−₱{{ report.totalDiscounts.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Total Refunds</span><span>−₱{{ report.totalRefunds.toLocaleString() }}</span></div>
+              <div class="flex justify-between font-bold"><span>Net Sales</span><span>₱{{ report.netSales.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Service Charges</span><span>₱{{ report.serviceCharges.toLocaleString() }}</span></div>
+            </div>
 
-                <div class="border-t border-dashed pt-2 mt-2 space-y-2" style="border-color: #C4A882">
-                  <p class="font-bold" style="color: #9B7B5A">Payment Breakdown</p>
-                  <div class="flex justify-between">
-                    <span style="color: #9B7B5A">Cash</span><span>₱{{ report.cashSales.toLocaleString() }}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span style="color: #9B7B5A">E-Wallet</span><span>₱{{ report.ewalletSales.toLocaleString() }}</span>
-                  </div>
-                </div>
+            <div class="space-y-1 border-t border-dashed border-[#C4A882] pt-2">
+              <p class="font-bold text-[#9B7B5A]">Payment Breakdown</p>
+              <div class="flex justify-between"><span>Cash</span><span>₱{{ report.cashSales.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>E-Wallet</span><span>₱{{ report.ewalletSales.toLocaleString() }}</span></div>
+            </div>
 
-                <div class="border-t border-dashed pt-2 mt-2 space-y-2" style="border-color: #C4A882">
-                  <p class="font-bold" style="color: #9B7B5A">Cash Reconciliation</p>
-                  <div class="flex justify-between">
-                    <span style="color: #9B7B5A">Opening Balance</span><span>₱{{ report.openingBalance.toLocaleString() }}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span style="color: #9B7B5A">Expected Cash</span><span>₱{{ report.expectedCash.toLocaleString() }}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span style="color: #9B7B5A">Actual Count</span><span>₱{{ report.actualCash.toLocaleString() }}</span>
-                  </div>
-                  <div class="flex justify-between font-bold text-sm pt-2 mt-2 border-t border-dashed" style="border-color: #C4A882" [style.color]="report.discrepancy !== 0 ? '#C0392B' : '#4A7C59'">
-                    <span>Discrepancy</span><span>{{ report.discrepancy >= 0 ? '+' : '' }}₱{{ report.discrepancy.toLocaleString() }}</span>
-                  </div>
-                </div>
+            <div class="space-y-1 border-t border-dashed border-[#C4A882] pt-2">
+              <p class="font-bold text-[#9B7B5A]">Cash Reconciliation</p>
+              <div class="flex justify-between"><span>Opening Balance</span><span>₱{{ report.openingBalance.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Cash Collected</span><span>₱{{ report.cashSales.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Cash In</span><span>+₱{{ report.cashIn.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Cash Out</span><span>−₱{{ report.cashOut.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Expected Cash</span><span>₱{{ report.expectedCash.toLocaleString() }}</span></div>
+              <div class="flex justify-between"><span>Actual Count</span><span>₱{{ report.actualCash.toLocaleString() }}</span></div>
+              <div class="flex justify-between font-bold"
+                   [style.color]="report.discrepancy === 0 ? '#4A7C59' : '#C0392B'">
+                <span>Discrepancy</span>
+                <span>{{ report.discrepancy < 0 ? '−' : '+' }}₱{{ (report.discrepancy < 0 ? -report.discrepancy : report.discrepancy).toLocaleString() }}</span>
+              </div>
+              @if (report.openBills > 0) {
+                <p class="text-[#C0392B]">⚠ {{ report.openBills }} bill(s) were still open at closing.</p>
+              }
+            </div>
 
-                <div class="border-t border-dashed pt-3 text-center mt-2" style="border-color: #C4A882">
-                  <p style="color: #9B7B5A">Closing Staff: {{ report.closedBy }}</p>
-                </div>
+            @if (report.denominations; as savedCounts) {
+              <div class="space-y-1 border-t border-dashed border-[#C4A882] pt-2">
+                <p class="font-bold text-[#9B7B5A]">Cash Count Breakdown</p>
+                @for (d of denominations; track d) {
+                  @let count = savedCounts[d.toString()] ?? 0;
+                  @if (count > 0) {
+                    <div class="flex justify-between">
+                      <span>₱{{ d.toLocaleString() }} × {{ count }}</span>
+                      <span>₱{{ (d * count).toLocaleString() }}</span>
+                    </div>
+                  }
+                }
+              </div>
+            }
+
+            @if (report.notes) {
+              <div class="space-y-1 border-t border-dashed border-[#C4A882] pt-2">
+                <p class="font-bold text-[#9B7B5A]">Closing Notes</p>
+                <p class="whitespace-pre-wrap break-words">{{ report.notes }}</p>
+              </div>
+            }
+
+            <div class="border-t border-dashed border-[#C4A882] pt-3 text-center text-[#9B7B5A]">
+              <p>Closing Staff: {{ report.closedBy }}</p>
             </div>
           </div>
         </div>
 
-        <!-- Footer -->
-        <div class="px-5 py-4 border-t flex justify-end gap-2" style="border-color: #E8D5B0; background: #F4ECD8;">
-           <button (click)="closePastReport()" class="px-6 py-2 rounded-lg border font-bold text-xs shadow-sm transition-all hover:bg-gray-50" style="border-color: #C4A882; color: #5C2E0A; background: #FFF8EE;">Close</button>
-           <button (click)="handlePrint()" class="px-6 py-2 rounded-lg border font-bold text-xs shadow-sm transition-all hover:opacity-90" style="border-color: #7A3B1E; background: #7A3B1E; color: #FFF8EE;">🖨 Print</button>
+        <div class="flex justify-end gap-2 border-t border-[#E8D5B0] bg-[#F4ECD8] px-5 py-4">
+          <button type="button" (click)="closePastReport()"
+                  class="rounded-lg border border-[#C4A882] bg-[#FFF8EE] px-6 py-2 text-xs font-bold text-[#5C2E0A]">
+            Close
+          </button>
+          <button type="button" (click)="handlePrint('print-past-report')"
+                  class="rounded-lg bg-[#7A3B1E] px-6 py-2 text-xs font-bold text-[#FFF8EE]">
+            🖨 Print
+          </button>
         </div>
       </div>
     </div>
   }
 
-  <!-- WARNING CONFIRMATION MODAL -->
   @if (showConfirmModal()) {
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(44,24,16,0.6); backdrop-filter: blur(4px);">
-      <div class="rounded-xl border shadow-2xl w-full max-w-sm overflow-hidden fade-up" style="background: #FFF8EE; border-color: #C4A882;">
-        
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-[#2C181099] p-4 backdrop-blur-sm">
+      <div class="fade-up w-full max-w-sm overflow-hidden rounded-xl border border-[#C4A882] bg-[#FFF8EE] shadow-2xl"
+           role="dialog" aria-modal="true" aria-labelledby="closing-confirm-title">
         <div class="px-6 py-8 text-center">
-          <div class="w-20 h-20 rounded-full mx-auto mb-5 flex items-center justify-center" style="background: #C0392B15; border: 2px solid #C0392B;">
-            <span class="text-4xl text-[#C0392B]">⚠</span>
-          </div>
-          
-          <h3 class="text-2xl font-bold mb-2" style="font-family: 'Playfair Display', serif; color: #2C1810">
+          <span class="mb-4 block text-4xl text-[#C0392B]" aria-hidden="true">⚠</span>
+          <h3 id="closing-confirm-title" class="mb-2 text-2xl font-bold" style="font-family: 'Playfair Display', serif">
             Close the Day?
           </h3>
-          
-          <p class="text-sm mb-5 px-2" style="color: #9B7B5A">
-            Once you close the day, today's report is final and cannot be undone.
+          <p class="mb-5 text-sm text-[#9B7B5A]">
+            Save today's final closing report with an actual cash count of
+            <strong>₱{{ actualNum().toLocaleString() }}</strong>?
           </p>
-
           @if (openBills() > 0) {
-            <div class="p-3 rounded-lg mb-5 border border-dashed" style="background: #D4A84310; border-color: #D4A84350">
-              <p class="text-xs font-bold" style="color: #8B6914">
-                You still have {{ openBills() }} open bill(s). They will be flagged in the report.
-              </p>
-            </div>
+            <p class="rounded-lg border border-dashed border-[#D4A84350] bg-[#D4A84310] p-3 text-xs font-bold text-[#8B6914]">
+              {{ openBills() }} open bill(s) will be flagged in the report.
+            </p>
           }
         </div>
 
-        <div class="px-6 py-4 flex gap-3 border-t" style="border-color: #E8D5B0; background: #F4ECD8;">
-          <button 
-            (click)="cancelCloseDay()" 
-            class="flex-1 py-3 text-sm font-bold rounded-lg border-2 transition-colors hover:bg-[#FFF8EE]" 
-            style="border-color: #C4A882; color: #7A3B1E; font-family: Lato">
+        <div class="flex gap-3 border-t border-[#E8D5B0] bg-[#F4ECD8] px-6 py-4">
+          <button type="button" (click)="cancelCloseDay()"
+                  class="flex-1 rounded-lg border-2 border-[#C4A882] py-3 text-sm font-bold text-[#7A3B1E] hover:bg-[#FFF8EE]">
             Cancel
           </button>
-          <button 
-            (click)="confirmCloseDay()" 
-            [disabled]="saving()"
-            class="flex-1 py-3 text-sm font-bold rounded-lg shadow-sm transition-all hover:opacity-90" 
-            style="background: #C0392B; color: #FFF8EE; font-family: Lato">
+          <button type="button" (click)="confirmCloseDay()" [disabled]="!canClose()"
+                  class="flex-1 rounded-lg bg-[#7A3B1E] py-3 text-sm font-bold text-[#FFF8EE] disabled:opacity-40">
             Yes, Close Day
           </button>
         </div>
-
       </div>
     </div>
   }
-
 </app-cashier-layout>

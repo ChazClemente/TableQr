@@ -106,10 +106,6 @@ export class AdminHome implements OnInit {
         sub: `${this.weekOrders()} orders in the last 7 days`, subColor: '#9B7B5A',
       },
       {
-        label: 'Avg. Order Value', value: today.orders ? peso(aov) : '—', color: '#8B6914', icon: '📈',
-        sub: this.weekOrders() ? `7-day avg ${peso(this.weekTotal() / this.weekOrders())}` : 'No data yet', subColor: '#9B7B5A',
-      },
-      {
         label: 'Stock Alerts', value: String(alerts), color: alerts ? '#C0392B' : '#4A7C59', icon: '⚠️',
         sub: alerts ? `${this.criticalStock().length} critical · ${this.lowStock().length} low` : 'All ingredients healthy', subColor: alerts ? '#C0392B' : '#4A7C59',
       },

@@ -59,18 +59,11 @@ private async ticketStatus(orderId: number): Promise<OrderStatus | null> {
     .eq('order_id', orderId);
   if (error || !data?.length) return null;
 
-  const rank = ['pending', 'preparing', 'ready', 'served'];
-  const slowest = data
-    .map((t: any) => t.current_stage as string)
-    .sort((a, b) => rank.indexOf(a) - rank.indexOf(b))[0];
-
-  const map: Record<string, OrderStatus> = {
-    pending: 'confirmed',
-    preparing: 'preparing',
-    ready: 'ready',
-    served: 'served',
-  };
-  return map[slowest] ?? null;
+  const s = data.map((t: any) => t.current_stage as string);
+  return s.every((x) => x === 'served') ? 'served'
+    : s.every((x) => x === 'ready' || x === 'served') ? 'ready'
+    : s.every((x) => x === 'pending') ? 'confirmed'
+    : 'preparing';
 }
   addToCart(item: MenuItem) {
     this.items.update(list => {

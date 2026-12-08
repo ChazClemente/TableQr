@@ -360,3 +360,7 @@
 .kds-cancelled-item {
   text-decoration: line-through;
 }
+.item-row .item-name { flex: 1; }
+.item-btn { min-width: 76px; min-height: 36px; border: 0; border-radius: 4px; background: #d3a94a; color: #2c1e12; font: inherit; font-weight: bold; cursor: pointer; }
+.item-btn[data-status='Ready'] { background: #3f7d4e; color: #fff; }
+.item-btn:disabled { background: #d8cdb8; color: #5a4530; cursor: default; }

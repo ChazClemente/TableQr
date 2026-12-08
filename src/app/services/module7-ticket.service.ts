@@ -19,6 +19,7 @@ interface BillRow {
 
 const DEFAULT_PREP_MINUTES = 15;
 const FOLLOW_TOLERANCE_MINUTES = 2;
+const SETTLED_BILL_STATUSES = ['paid', 'partially_refunded', 'voided'];
 const NON_COOKED_CATEGORIES = new Set(['BEVERAGES', 'INUMIN']);
 const MAX_TICKET_AGE_MINUTES = 120;
 
@@ -278,6 +279,8 @@ export class Module7TicketService {
           : billRelation ? [billRelation] : [];
 
         const isVoided = bills.some((bill) => bill.bill_status === 'voided');
+        const isSettled = bills.some((bill) => SETTLED_BILL_STATUSES.includes(bill.bill_status));
+        if (!isSettled) return [];
         const refundedByOrderItem = new Map<number, number>();
 
         for (const bill of bills) {
@@ -425,32 +428,11 @@ export class Module7TicketService {
     }
 
     // The first recorded start moves a pending ticket to preparing.
-    const dbTicketId = Number(current.ticketId.replace('TKT-', ''));
-    const { data: moved, error: moveError } = await this.db
-      .from('ticket')
-      .update({ current_stage: 'preparing' })
-      .eq('ticket_id', dbTicketId)
-      .eq('current_stage', 'pending')
-      .select('ticket_id');
-
-    if (moveError) {
-      console.error('Could not move ticket to preparing', moveError);
-      return;
-    }
-
-    if (moved?.length) {
-      const { error: transitionError } = await this.db
-        .from('stage_transition')
-        .insert({
-          ticket_id: dbTicketId,
-          stage: 'preparing',
-          changed_at: actualStartAt.toISOString(),
-        });
-
-      if (transitionError) {
-        console.error('Could not save the preparing transition', transitionError);
-      }
-    }
+    const { error: moveError } = await this.db.rpc('advance_ticket_item', {
+      p_item: Number(current.itemId),
+      p_from: 'pending',
+    });
+    if (moveError) console.error('Could not start the item', moveError);
   }
 
   remainingLabel(startAt: Date): string {

@@ -50,13 +50,6 @@ const toDbStage: Record<TicketStage, string> = {
   Served: 'served',
 };
 
-const nextStageOf: Record<TicketStage, TicketStage | null> = {
-  Pending: 'Preparing',
-  Preparing: 'Ready',
-  Ready: 'Served',
-  Served: null,
-};
-
 @Injectable({ providedIn: 'root' })
 export class KitchenTicketService {
   private readonly destroyRef = inject(DestroyRef);
@@ -151,6 +144,8 @@ export class KitchenTicketService {
 )
           ),
           ticket_item (
+            ticket_item_id,
+            item_status,
             order_item_id,
             quantity,
             menu ( menu_id, menu_name, menu_category )
@@ -236,6 +231,8 @@ const submittedAt = new Date(row.submission_timestamp);
         }
 
         items.push({
+          ticketItemId: ti.ticket_item_id,
+          status: toUiStage(ti.item_status),
           name: menu?.menu_name ?? 'Unknown item',
           quantity: remaining,
           originalQuantity,
@@ -277,46 +274,22 @@ const submittedAt = new Date(row.submission_timestamp);
     this.ticketsState.set(mapped);
   }
 
-  async advanceStage(ticketId: string): Promise<void> {
-    const ticket = this.ticketsState().find((t) => t.id === ticketId);
-    if (!ticket || ticket.isVoided || !ticket.items.some((item) => item.quantity > 0)) {
-      return;
+  async advanceItem(ticket: KitchenTicket, item: KitchenTicketItem): Promise<void> {
+    if (ticket.isVoided || item.quantity === 0 || item.status === 'Served') return;
+
+    const { data: moved, error } = await this.db.rpc('advance_ticket_item', {
+      p_item: item.ticketItemId,
+      p_from: toDbStage[item.status],
+    });
+    if (error) console.error('Item update failed', error);
+
+    // QR stock is deducted per item when its preparation starts.
+    if (moved && item.status === 'Pending' && ticket.source === 'QR' && item.menuItemId) {
+      this.inventory.deductStockForBill(`${ticket.id}-${item.ticketItemId}`, [
+        { menuItemId: item.menuItemId, quantity: item.quantity },
+      ]);
     }
-
-    const next = nextStageOf[ticket.stage];
-    if (!next) return;
-
-    const dbId = Number(ticketId.replace('TKT-', ''));
-    const changedAt = new Date();
-
-    this.ticketsState.update((list) =>
-      list.map((t) => (t.id === ticketId ? { ...t, stage: next, stageChangedAt: changedAt } : t)),
-    );
-
-    const [update, log] = await Promise.all([
-      this.db.from('ticket').update({ current_stage: toDbStage[next] }).eq('ticket_id', dbId),
-      this.db.from('stage_transition').insert({
-        ticket_id: dbId,
-        stage: toDbStage[next],
-        changed_at: changedAt.toISOString(),
-      }),
-    ]);
-
-    if (update.error || log.error) {
-      console.error('Stage update failed', update.error ?? log.error);
-      void this.load();
-      return;
-    }
-
-    // POS inventory is deducted at the cashier. QR inventory is deducted when preparation starts.
-    if (next === 'Preparing' && ticket.source === 'QR') {
-      this.inventory.deductStockForBill(
-        ticketId,
-        ticket.items
-          .filter((item) => item.menuItemId && item.quantity > 0)
-          .map((item) => ({ menuItemId: item.menuItemId as string, quantity: item.quantity })),
-      );
-    }
+    await this.load();
   }
 
   elapsedMinutes(ticket: KitchenTicket): number {

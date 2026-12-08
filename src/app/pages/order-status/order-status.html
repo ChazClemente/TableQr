@@ -74,6 +74,18 @@
       </div>
     </div>
 
+    @if (items().length) {
+      <div class="rounded border px-4 py-3 mb-6" style="background: #FFF8EE; border-color: #C4A882; color: #2C1810;">
+        <p class="text-sm font-bold mb-2">{{ servedCount() }} of {{ items().length }} served</p>
+        @for (i of items(); track i.id) {
+          <div class="flex justify-between gap-3 text-sm py-1">
+            <span>{{ i.qty }}× {{ i.name }}</span>
+            <span class="whitespace-nowrap">{{ itemLabels[i.status] }}</span>
+          </div>
+        }
+      </div>
+    }
+
     <!-- Bill Preview -->
     <div class="rounded border overflow-hidden mb-4" style="background: #FFF8EE; border-color: #C4A882;">
             <div class="px-4 py-3 border-b flex items-center justify-between" style="border-color: #E8D5B0;">

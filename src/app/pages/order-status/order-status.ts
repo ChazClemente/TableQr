@@ -36,6 +36,30 @@ export class OrderStatus {
   private billTimer: ReturnType<typeof setInterval> | null = null;
 
   bill = signal<DbBill | null>(null);
+  items = signal<{ id: number; name: string; qty: number; status: string }[]>([]);
+  servedCount = computed(() => this.items().filter((i) => i.status === 'served').length);
+  itemLabels: Record<string, string> = {
+    pending: '⏳ Waiting', preparing: '👨‍🍳 Preparing', ready: '✅ Ready', served: '🍽 Served',
+  };
+
+  private async loadItems(orderId: number) {
+    const { data, error } = await this.db
+      .from('ticket')
+      .select('ticket_item ( ticket_item_id, quantity, item_status, menu ( menu_name ) )')
+      .eq('order_id', orderId);
+        if (error || !data) {
+      console.error('loadItems failed', error);
+      return;
+    }
+    this.items.set(
+      data.flatMap((t: any) => t.ticket_item ?? []).map((i: any) => ({
+        id: i.ticket_item_id,
+        name: i.menu?.menu_name ?? 'Item',
+        qty: i.quantity,
+        status: i.item_status,
+      })).sort((a, b) => a.id - b.id),
+    );
+  }
 
   payState = computed<'paid' | 'pending' | 'unsettled'>(() => {
     const b = this.bill();
@@ -89,12 +113,10 @@ export class OrderStatus {
       /* temporary error, retry on the next poll */
     }
   }
-    private async refreshOrderStatus() {
-    const o = this.order();
-    if (!o) return;
-
-    const orderId = Number(String(o.id).replace(/\D/g, ''));
+      private async refreshOrderStatus() {
+    const orderId = this.order()?.orderId; // totoong order_id, hindi bill id
     if (!orderId) return;
+    void this.loadItems(orderId);
 
     const { data, error } = await this.db
       .from('ticket')
@@ -102,19 +124,14 @@ export class OrderStatus {
       .eq('order_id', orderId);
     if (error || !data?.length) return;
 
-    const rank = ['pending', 'preparing', 'ready', 'served'];
-    const slowest = data
-      .map((t: any) => t.current_stage as string)
-      .sort((a, b) => rank.indexOf(a) - rank.indexOf(b))[0];
+    const s = data.map((t: any) => t.current_stage as string);
+    const next: Status =
+      s.every((x) => x === 'served') ? 'served'
+      : s.every((x) => x === 'ready' || x === 'served') ? 'ready'
+      : s.every((x) => x === 'pending') ? 'confirmed'
+      : 'preparing';
 
-    const map: Record<string, Status> = {
-      pending: 'confirmed',
-      preparing: 'preparing',
-      ready: 'ready',
-      served: 'served',
-    };
-    const next = map[slowest];
-    if (next && next !== this.order()?.status) this.cart.updateOrderStatus(next);
+    if (next !== this.order()?.status) this.cart.updateOrderStatus(next);
   }
   steps = computed(() => {
     const o = this.order();

@@ -98,14 +98,10 @@ export class Kds {
     return !ticket.isVoided && ticket.items.some((item) => item.quantity > 0);
   }
 
-  onAdvance(ticket: KitchenTicket): void {
-    this.ticketService.advanceStage(ticket.id);
+  itemAction(status: TicketStage): string {
+    if (status === 'Pending') return 'Prepare';
+    if (status === 'Preparing') return 'Ready';
+    if (status === 'Ready') return 'Serve';
+    return 'Served ✓';
   }
-
-  actionLabel(stage: TicketStage): string {
-  if (stage === 'Pending') return 'Start Preparing';
-  if (stage === 'Preparing') return 'Mark Ready';
-  if (stage === 'Ready') return 'Mark Served';
-  return 'Served';
-}
 }

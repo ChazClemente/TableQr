@@ -9,6 +9,8 @@ export type TicketCategory =
   | 'MERIENDA';
 
 export interface KitchenTicketItem {
+  ticketItemId: number;
+  status: TicketStage;
   name: string;
   quantity: number;
   category: TicketCategory;

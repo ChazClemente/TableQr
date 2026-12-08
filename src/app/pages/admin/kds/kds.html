@@ -150,6 +150,14 @@
             <span class="item-qty" [class.kds-cancelled-item]="isCancelled">
               &times;{{ isCancelled ? (item.originalQuantity ?? item.quantity) : item.quantity }}
             </span>
+
+            @if (!isCancelled) {
+              <button type="button" class="item-btn" [attr.data-status]="item.status"
+                [disabled]="item.status === 'Served'"
+                (click)="ticketService.advanceItem(ticket, item)">
+                {{ itemAction(item.status) }}
+              </button>
+            }
           </div>
         </div>
       </div>
@@ -157,17 +165,6 @@
       <div class="ticket-footer-meta">
         {{ ticket.stage }} &middot; {{ ticketService.formatClockTime(ticket.stageChangedAt) }}
       </div>
-
-      @if (hasItemsToPrepare) {
-        <button
-          class="action-btn"
-          type="button"
-          [disabled]="ticket.stage === 'Served'"
-          (click)="onAdvance(ticket)"
-        >
-          {{ actionLabel(ticket.stage) }} &check;
-        </button>
-      }
     </article>
   </div>
 

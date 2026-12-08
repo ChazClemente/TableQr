@@ -67,6 +67,9 @@
       </div>
     </div>
   </div>
+  @if (acknowledgeError()) {
+  <p class="kds-void-notice" role="alert">{{ acknowledgeError() }}</p>
+}
 
   <!-- Ticket grid -->
   <div class="ticket-grid">
@@ -126,6 +129,22 @@
           ></div>
         </div>
       }
+      @if (ticket.isVoided || (!hasItemsToPrepare && ticket.items.length > 0)) {
+  @if (ticket.cancellationAcknowledged) {
+    <p class="kds-acknowledged">Acknowledged by kitchen</p>
+  } @else {
+    <button
+      type="button"
+      class="item-btn kds-acknowledge-btn"
+      [disabled]="acknowledgingTicketId() !== null"
+      (click)="acknowledgeCancellation(ticket.id)"
+    >
+      {{ acknowledgingTicketId() === ticket.id
+        ? 'Saving…'
+        : ticket.isVoided ? 'Acknowledge Void' : 'Acknowledge Refund' }}
+    </button>
+  }
+}
 
       <div class="items">
         <div class="category-group" *ngFor="let group of groupedItems(ticket)">

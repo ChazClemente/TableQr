@@ -31,20 +31,38 @@ const categoryIcons: Record<MenuCategory, string> = {
 export class Kds {
   readonly ticketService = inject(KitchenTicketService);
   readonly filters = ['All', 'Pending', 'Preparing', 'Ready', 'Served'] as const;
-  readonly activeFilter = signal<(typeof this.filters)[number]>('Pending');
+  readonly activeFilter = signal<(typeof this.filters)[number]>('All');
   readonly categories = categories;
   readonly activeCategory = signal<MenuCategory | null>(null);
   readonly categoryFilterOpen = signal(false);
   readonly clock = signal(new Date());
   readonly counts = this.ticketService.counts;
+  readonly acknowledgingTicketId = signal<string | null>(null);
+  readonly acknowledgeError = signal('');
+
+async acknowledgeCancellation(ticketId: string): Promise<void> {
+  if (this.acknowledgingTicketId() !== null) return;
+
+  this.acknowledgingTicketId.set(ticketId);
+  this.acknowledgeError.set('');
+
+  try {
+    await this.ticketService.acknowledgeCancellation(ticketId);
+  } catch {
+    this.acknowledgeError.set('Could not acknowledge the cancellation. Please try again.');
+  } finally {
+    this.acknowledgingTicketId.set(null);
+  }
+}
   readonly visibleTickets = computed(() => {
     const filter = this.activeFilter();
     const category = this.activeCategory();
     const tickets = this.ticketService.tickets();
     return tickets.filter((ticket) =>
-      (filter === 'All' || ticket.stage === filter)
+      (filter === 'All' || (!ticket.cancellationAcknowledged && ticket.stage === filter))
       && (!category || ticket.items.some((item) => item.category === ticketCategoryByMenuCategory[category])),
     );
+  
   });
 
   private readonly destroyRef = inject(DestroyRef);

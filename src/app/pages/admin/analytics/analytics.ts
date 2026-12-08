@@ -1,50 +1,14 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import {
-  SupabaseService,
-  type AnalyticsPrepBenchmark,
-  type AnalyticsSampleData,
-  type AnalyticsSampleOrder,
-} from '../../../store/supabase.service';
+import { SupabaseService, type AnalyticsReport } from '../../../store/supabase.service';
 import { downloadFile } from '../../../shared/download';
 import { NumPipe } from '../../../shared/num.pipe';
 
-const WEEKDAYS = [
-  { label: 'Mon', day: 1 },
-  { label: 'Tue', day: 2 },
-  { label: 'Wed', day: 3 },
-  { label: 'Thu', day: 4 },
-  { label: 'Fri', day: 5 },
-  { label: 'Sat', day: 6 },
-  { label: 'Sun', day: 0 },
-];
-const CATEGORY_COLORS: Record<string, string> = {
-  Pampagana: '#7A3B1E',
-  Sabaw: '#4A7C59',
-  Ulam: '#8B6914',
-  'Kanin & Pansit': '#5C2E0A',
-  Merienda: '#C0392B',
-  Inumin: '#2C6080',
-};
-const HOURS = Array.from({ length: 24 }, (_, hour) => {
-  if (hour === 0) return '12a';
-  if (hour < 12) return `${hour}a`;
-  if (hour === 12) return '12p';
-  return `${hour - 12}p`;
-});
+const TZ = 'Asia/Manila';
 
-function startOfDay(date: Date): Date {
-  const result = new Date(date);
-  result.setHours(0, 0, 0, 0);
-  return result;
-}
-
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('en-PH', {
-    style: 'currency',
-    currency: 'PHP',
-    maximumFractionDigits: 0,
-  }).format(amount);
+// 'YYYY-MM-DD' in Manila time
+function manilaDateKey(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(date);
 }
 
 function csvCell(value: string | number): string {
@@ -59,25 +23,49 @@ function csvCell(value: string | number): string {
 })
 export class Analytics implements OnInit {
   private supabase = inject(SupabaseService);
-    private cdr = inject(ChangeDetectorRef);
+  private cdr = inject(ChangeDetectorRef);
 
-  range: 7 | 14 = 14;
-  ranges = [7, 14] as const;
-  hours = HOURS;
-  evenHours = HOURS.filter((_, index) => index % 2 === 0);
-  analyticsData: AnalyticsSampleData = { orders: [], items: [], benchmarks: [] };
+  modes = ['daily', 'monthly'] as const;
+  mode: 'daily' | 'monthly' = 'daily';
+  selectedDate = manilaDateKey(new Date());
+  selectedMonth = manilaDateKey(new Date()).slice(0, 7);
+  search = '';
+  expandedBillId: number | null = null;
+
+  report: AnalyticsReport = { sales: [], refunds: [] };
+  periodLabel = '';
   loading = true;
   accessGranted = false;
   error = '';
 
   async ngOnInit(): Promise<void> {
-    await this.load();
+    await this.apply();
   }
 
-  async load(): Promise<void> {
+  setMode(mode: 'daily' | 'monthly'): void {
+    this.mode = mode;
+  }
+
+  // Start (inclusive) and end (exclusive) of the selected period, in Manila time
+  private getRange(): { start: Date; end: Date } {
+    if (this.mode === 'daily') {
+      const start = new Date(`${this.selectedDate}T00:00:00+08:00`);
+      return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
+    }
+    const [year, month] = this.selectedMonth.split('-').map(Number);
+    const nextYear = month === 12 ? year + 1 : year;
+    const nextMonth = month === 12 ? 1 : month + 1;
+    return {
+      start: new Date(`${this.selectedMonth}-01T00:00:00+08:00`),
+      end: new Date(`${nextYear}-${String(nextMonth).padStart(2, '0')}-01T00:00:00+08:00`),
+    };
+  }
+
+  async apply(): Promise<void> {
     this.loading = true;
     this.error = '';
     this.accessGranted = false;
+    this.expandedBillId = null;
 
     try {
       const profile = await this.supabase.getCurrentStaffProfile();
@@ -89,11 +77,17 @@ export class Analytics implements OnInit {
         this.error = 'Analytics are available to active administrators only.';
         return;
       }
+      if (this.mode === 'daily' ? !this.selectedDate : !this.selectedMonth) {
+        this.error = 'Please pick a date first.';
+        return;
+      }
 
-      const now = new Date();
-      const firstDay = startOfDay(now);
-      firstDay.setDate(firstDay.getDate() - 13);
-      this.analyticsData = await this.supabase.getAnalyticsSampleData(firstDay, now, 'real');
+      const { start, end } = this.getRange();
+      this.report = await this.supabase.getAnalyticsReport(start, end);
+      this.periodLabel =
+        this.mode === 'daily'
+          ? start.toLocaleDateString('en-PH', { timeZone: TZ, dateStyle: 'long' })
+          : start.toLocaleDateString('en-PH', { timeZone: TZ, month: 'long', year: 'numeric' });
       this.accessGranted = true;
     } catch (error) {
       this.error = this.errorMessage(error, 'Unable to load analytics data.');
@@ -103,151 +97,205 @@ export class Analytics implements OnInit {
     }
   }
 
-  get visibleDays() {
-    const today = startOfDay(new Date());
-    const periodStart = new Date(today);
-    periodStart.setDate(today.getDate() - this.range + 1);
-    const salesByDate = new Map<string, { sales: number; transactions: number }>();
-
-    for (const order of this.analyticsData.orders) {
-      const date = startOfDay(order.createdAt);
-      if (date < periodStart || date > today) continue;
-      const key = date.toISOString().slice(0, 10);
-      const summary = salesByDate.get(key) ?? { sales: 0, transactions: 0 };
-      summary.sales += order.total;
-      summary.transactions++;
-      salesByDate.set(key, summary);
-    }
-
-    return Array.from({ length: this.range }, (_, index) => {
-      const date = new Date(periodStart);
-      date.setDate(periodStart.getDate() + index);
-      const summary = salesByDate.get(date.toISOString().slice(0, 10));
-      return {
-        date,
-        label: date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }),
-        sales: summary?.sales ?? 0,
-        transactions: summary?.transactions ?? 0,
-      };
-    });
+  // ----- Totals -----
+  get totalDiscounts(): number {
+    return this.report.sales.reduce((sum, s) => sum + s.discount, 0);
   }
 
-  get maxSales(): number {
-    return Math.max(0, ...this.visibleDays.map((day) => day.sales));
+  get grossSales(): number {
+    return this.report.sales.reduce((sum, s) => sum + s.total + s.discount, 0);
   }
 
-  get bestSellers() {
-    const products = new Map<number, {
-      id: number;
-      name: string;
-      count: number;
-      revenue: number;
-    }>();
-    const firstDay = this.visibleDays[0]?.date;
-    if (!firstDay) return [];
-    const ordersById = new Map(this.analyticsData.orders.map((order) => [order.id, order]));
-    const tomorrow = startOfDay(new Date());
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    for (const item of this.analyticsData.items) {
-      const order = ordersById.get(item.orderId);
-      if (!order || order.createdAt < firstDay || order.createdAt >= tomorrow) continue;
-      const product = products.get(item.menuItemId) ?? {
-        id: item.menuItemId,
-        name: item.name,
-        count: 0,
-        revenue: 0,
-      };
-      product.count += item.quantity;
-      product.revenue += item.revenue;
-      products.set(item.menuItemId, product);
-    }
-
-    return [...products.values()].sort((a, b) => b.count - a.count).slice(0, 8);
+  get totalRefunds(): number {
+    return this.report.refunds.reduce((sum, r) => sum + r.amount, 0);
   }
 
-  get maxCount(): number {
-    return this.bestSellers[0]?.count ?? 1;
+  get netSales(): number {
+    return this.grossSales - this.totalDiscounts - this.totalRefunds;
   }
 
-  get heatmap() {
-    const now = new Date();
-    const start = startOfDay(now);
-    start.setDate(start.getDate() - 6);
-    const counts = WEEKDAYS.map(() => Array.from({ length: 24 }, () => 0));
-    let orderCount = 0;
-
-    for (const order of this.analyticsData.orders) {
-      if (order.createdAt < start || order.createdAt > now) continue;
-      const dayIndex = WEEKDAYS.findIndex((weekday) => weekday.day === order.createdAt.getDay());
-      if (dayIndex < 0) continue;
-      counts[dayIndex][order.createdAt.getHours()]++;
-      orderCount++;
-    }
-
-    return {
-      rows: WEEKDAYS.map((weekday, index) => ({ day: weekday.label, hours: counts[index] })),
-      orderCount,
-      max: Math.max(0, ...counts.flat()),
-    };
-  }
-
-  get serviceSpeed(): (AnalyticsPrepBenchmark & { color: string })[] {
-    return this.analyticsData.benchmarks.map((benchmark) => ({
-      ...benchmark,
-      color: CATEGORY_COLORS[benchmark.category] ?? '#7A3B1E',
-    }));
-  }
-
-  get maxServiceMinutes(): number {
-    return Math.max(1, ...this.serviceSpeed.map((item) => item.maxMinutes));
+  get itemsSold(): number {
+    return this.report.sales.reduce((sum, s) => sum + s.items.reduce((n, i) => n + i.quantity, 0), 0);
   }
 
   get kpis() {
-    const days = this.visibleDays;
-    const totalSales = days.reduce((sum, day) => sum + day.sales, 0);
-    const totalTransactions = days.reduce((sum, day) => sum + day.transactions, 0);
-    const averageOrderValue = totalTransactions ? totalSales / totalTransactions : 0;
-    const benchmarks = this.analyticsData.benchmarks;
-    const averagePrepTarget = benchmarks.length
-      ? benchmarks.reduce((sum, item) => sum + (item.minMinutes + item.maxMinutes) / 2, 0) / benchmarks.length
-      : null;
-
     return [
-      { label: 'Settled Sample Sales', value: formatCurrency(totalSales), sub: `${this.range}-day period`, color: '#7A3B1E' },
-      { label: 'Sample Transactions', value: totalTransactions.toLocaleString(), sub: 'paid demo orders', color: '#4A7C59' },
-      { label: 'Avg. Order Value', value: totalTransactions ? formatCurrency(averageOrderValue) : '—', sub: 'per transaction', color: '#8B6914' },
-      { label: 'Avg. Prep Target', value: averagePrepTarget === null ? '—' : `${averagePrepTarget.toFixed(1)} min`, sub: 'benchmark midpoint', color: '#C0392B' },
+      { label: 'Gross Sales', value: `₱${this.fmt(this.grossSales)}`, sub: 'before discounts', color: '#7A3B1E' },
+      { label: 'Net Sales', value: `₱${this.fmt(this.netSales)}`, sub: 'after discounts & refunds', color: '#4A7C59' },
+      { label: 'Transactions', value: this.report.sales.length.toLocaleString(), sub: 'paid bills', color: '#8B6914' },
+      { label: 'Items Sold', value: this.itemsSold.toLocaleString(), sub: 'total quantity', color: '#2C6080' },
+      { label: 'Discounts', value: `₱${this.fmt(this.totalDiscounts)}`, sub: 'given this period', color: '#9B7B5A' },
+      { label: 'Refunds', value: `₱${this.fmt(this.totalRefunds)}`, sub: `${this.report.refunds.length} recorded`, color: '#C0392B' },
     ];
   }
 
-  get hasSales(): boolean {
-    return this.visibleDays.some((day) => day.transactions > 0);
+  // ----- Payment methods -----
+  get paymentBreakdown() {
+    const map = new Map<string, { method: string; count: number; amount: number }>();
+    for (const s of this.report.sales) {
+      const row = map.get(s.method) ?? { method: s.method, count: 0, amount: 0 };
+      row.count++;
+      row.amount += s.total;
+      map.set(s.method, row);
+    }
+    const total = [...map.values()].reduce((sum, r) => sum + r.amount, 0);
+    return [...map.values()]
+      .map((r) => ({ ...r, pct: total ? (r.amount / total) * 100 : 0 }))
+      .sort((a, b) => b.amount - a.amount);
   }
 
-  revenuePct(sales: number): number {
-    return this.maxSales > 0 ? (sales / this.maxSales) * 100 : 0;
+  // ----- Purchased items -----
+  get purchasedItems() {
+    const map = new Map<number, { id: number; name: string; quantity: number; revenue: number; refundedQty: number }>();
+    for (const s of this.report.sales) {
+      for (const i of s.items) {
+        const row = map.get(i.menuItemId) ?? { id: i.menuItemId, name: i.name, quantity: 0, revenue: 0, refundedQty: 0 };
+        row.quantity += i.quantity;
+        row.revenue += i.revenue;
+        map.set(i.menuItemId, row);
+      }
+    }
+    for (const r of this.report.refunds) {
+      for (const i of r.items) {
+        const row = map.get(i.menuItemId) ?? { id: i.menuItemId, name: i.name, quantity: 0, revenue: 0, refundedQty: 0 };
+        row.refundedQty += i.quantity;
+        map.set(i.menuItemId, row);
+      }
+    }
+    return [...map.values()]
+      .map((r) => ({
+        ...r,
+        netQty: r.quantity - r.refundedQty,
+        unitPrice: r.quantity ? r.revenue / r.quantity : 0,
+      }))
+      .sort((a, b) => b.netQty - a.netQty);
   }
 
-  heatColor(value: number): string {
-    const max = this.heatmap.max;
-    const intensity = max > 0 ? value / max : 0;
-    if (intensity === 0) return '#F4ECD8';
-    if (intensity < 0.25) return '#E8D5B0';
-    if (intensity < 0.5) return '#C4A882';
-    if (intensity < 0.75) return '#9B6B3A';
-    return '#7A3B1E';
+  get topSellers() {
+  return this.purchasedItems
+    .filter((item) => item.quantity > 0)
+    .sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name));
+}
+
+  get maxNetQty(): number {
+    return Math.max(1, ...this.purchasedItems.map((i) => i.netQty));
   }
 
-  handleExport(): void {
-    const csv = [
-      ['Date', 'Settled Sample Sales (PHP)', 'Sample Transactions'].map(csvCell).join(','),
-      ...this.visibleDays.map((day) =>
-        [day.label, day.sales, day.transactions].map(csvCell).join(','),
-      ),
-    ].join('\r\n');
-    downloadFile(csv, 'analytics-sample.csv', 'text/csv');
+  // ----- Daily chart (monthly mode) -----
+  get dailySales() {
+    const [year, month] = this.selectedMonth.split('-').map(Number);
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const byDay = new Map<string, { sales: number; count: number }>();
+    for (const s of this.report.sales) {
+      const key = manilaDateKey(s.paidAt);
+      const row = byDay.get(key) ?? { sales: 0, count: 0 };
+      row.sales += s.total;
+      row.count++;
+      byDay.set(key, row);
+    }
+    return Array.from({ length: daysInMonth }, (_, i) => {
+      const day = i + 1;
+      const row = byDay.get(`${this.selectedMonth}-${String(day).padStart(2, '0')}`);
+      return { day, sales: row?.sales ?? 0, count: row?.count ?? 0 };
+    });
   }
+
+  get maxDailySales(): number {
+    return Math.max(0, ...this.dailySales.map((d) => d.sales));
+  }
+
+  barPct(sales: number): number {
+    return this.maxDailySales > 0 ? (sales / this.maxDailySales) * 100 : 0;
+  }
+
+  // ----- Transactions -----
+  get filteredSales() {
+    const q = this.search.trim().toLowerCase();
+    if (!q) return this.report.sales;
+    return this.report.sales.filter(
+      (s) =>
+        String(s.billId).includes(q) ||
+        String(s.orderId).includes(q) ||
+        s.method.toLowerCase().includes(q) ||
+        s.items.some((i) => i.name.toLowerCase().includes(q)),
+    );
+  }
+
+  toggleBill(billId: number): void {
+    this.expandedBillId = this.expandedBillId === billId ? null : billId;
+  }
+
+  statusLabel(status: string): string {
+    return status === 'partially_refunded' ? 'Partially refunded' : 'Paid';
+  }
+
+  methodLabel(method: string): string {
+    return method.replace(/_/g, ' ');
+  }
+
+  formatTime(date: Date): string {
+    return date.toLocaleString('en-PH', {
+      timeZone: TZ,
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  }
+
+  fmt(value: number): string {
+    return value.toLocaleString('en-PH', { maximumFractionDigits: 2 });
+  }
+
+  // ----- CSV -----
+  handlePrint(): void {
+  if (!this.accessGranted || this.loading) return;
+
+  const source = document.getElementById('analytics-print-report');
+  if (!source) return;
+
+  const iframe = document.createElement('iframe');
+  iframe.title = 'Analytics print preview';
+  iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;';
+  document.body.appendChild(iframe);
+
+  const printWindow = iframe.contentWindow;
+  const printDocument = iframe.contentDocument;
+
+  if (!printWindow || !printDocument) {
+    iframe.remove();
+    return;
+  }
+
+  printDocument.title = `Analytics Report - ${this.periodLabel}`;
+
+  const style = printDocument.createElement('style');
+  style.textContent = `
+    @page { size: A4; margin: 12mm; }
+    body { font: 11px Arial, sans-serif; color: #2C1810; }
+    h1 { margin: 0; font-size: 22px; }
+    h2 { margin: 18px 0 6px; font-size: 14px; break-after: avoid; }
+    table { width: 100%; border-collapse: collapse; }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; }
+    th, td {
+      border-bottom: 1px solid #C4A882;
+      padding: 5px;
+      text-align: left;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }
+  `;
+
+  printDocument.head.appendChild(style);
+  for (const child of Array.from(source.children)) {
+    printDocument.body.appendChild(printDocument.importNode(child, true));
+  }
+
+  printWindow.addEventListener('afterprint', () => iframe.remove(), { once: true });
+  printWindow.focus();
+  printWindow.print();
+}
 
   private errorMessage(error: unknown, fallback: string): string {
     if (error instanceof Error) return error.message;

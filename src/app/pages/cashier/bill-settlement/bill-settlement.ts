@@ -27,7 +27,7 @@ export class BillSettlement implements OnInit, OnDestroy {
   private supabase = inject(SupabaseService).client;
   private notif = inject(NotificationStore);
 
-  private paymongoPublicKey = 'pk_test_JiDAPj2j4dFiJpyoDxxqY1Li:';
+  private paymongoPublicKey = 'pk_test_63B1wGjgsk1VHdiMCCpXjCcW:';
   private refreshInterval: any;
   private pollInterval: any;
   private knownBillIds = new Set<string>();

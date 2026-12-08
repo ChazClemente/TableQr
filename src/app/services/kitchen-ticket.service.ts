@@ -80,16 +80,17 @@ export class KitchenTicketService {
   });
 
   readonly counts = computed(() => {
-    const tickets = this.ticketsState();
+  const tickets = this.ticketsState();
+  const unacknowledged = tickets.filter((ticket) => !ticket.cancellationAcknowledged);
 
-    return {
-      all: tickets.length,
-      Pending: tickets.filter((t) => t.stage === 'Pending').length,
-      Preparing: tickets.filter((t) => t.stage === 'Preparing').length,
-      Ready: tickets.filter((t) => t.stage === 'Ready').length,
-      Served: tickets.filter((t) => t.stage === 'Served').length,
-    };
-  });
+  return {
+    all: tickets.length,
+    Pending: unacknowledged.filter((ticket) => ticket.stage === 'Pending').length,
+    Preparing: unacknowledged.filter((ticket) => ticket.stage === 'Preparing').length,
+    Ready: unacknowledged.filter((ticket) => ticket.stage === 'Ready').length,
+    Served: unacknowledged.filter((ticket) => ticket.stage === 'Served').length,
+  };
+});
 
   constructor() {
     const clock = window.setInterval(() => this.nowMs.set(Date.now()), 1000);
@@ -132,6 +133,7 @@ export class KitchenTicketService {
           ticket_id,
           submission_timestamp,
           current_stage,
+          cancellation_acknowledged_at,
           orders (
             order_id,
             order_type,
@@ -267,12 +269,33 @@ const submittedAt = new Date(row.submission_timestamp);
         stageChangedAt,
         benchmarkMinutes: benchmark || DEFAULT_BENCHMARK_MINUTES,
         isVoided,
-        items,
+cancellationAcknowledged: row.cancellation_acknowledged_at != null,
+items,
       }];
     });
 
     this.ticketsState.set(mapped);
   }
+
+  async acknowledgeCancellation(ticketId: string): Promise<void> {
+  const ticket = this.ticketsState().find((entry) => entry.id === ticketId);
+  if (!ticket || ticket.cancellationAcknowledged) return;
+
+  const cancelled = ticket.isVoided
+    || (ticket.items.length > 0 && ticket.items.every((item) => item.quantity === 0));
+
+  if (!cancelled) return;
+
+  const dbId = Number(ticketId.replace('TKT-', ''));
+  const { error } = await this.db
+    .from('ticket')
+    .update({ cancellation_acknowledged_at: new Date().toISOString() })
+    .eq('ticket_id', dbId)
+    .is('cancellation_acknowledged_at', null);
+
+  if (error) throw error;
+  await this.load();
+}
 
   async advanceItem(ticket: KitchenTicket, item: KitchenTicketItem): Promise<void> {
     if (ticket.isVoided || item.quantity === 0 || item.status === 'Served') return;

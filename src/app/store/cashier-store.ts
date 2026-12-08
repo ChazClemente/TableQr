@@ -1,3 +1,4 @@
+
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 
@@ -74,7 +75,11 @@ export interface PeriodReport {
   cashSales: number;
   ewalletSales: number;
   serviceCharges: number;
-  days: { date: string; transactions: number; netSales: number }[];
+  days: {
+    date: string;
+    transactions: number;
+    netSales: number;
+  }[];
   txns: Transaction[];
 }
 
@@ -97,7 +102,12 @@ export interface Bill {
 export interface CashDrawer {
   balance: number;
   openingBalance: number;
-  transactions: { amount: number; type: 'in' | 'out'; note: string; at: Date }[];
+  transactions: {
+    amount: number;
+    type: 'in' | 'out';
+    note: string;
+    at: Date;
+  }[];
 }
 
 export interface DiscountCatalogEntry {
@@ -147,6 +157,7 @@ export interface DayClosing {
 }
 
 const MANILA_TIME_ZONE = 'Asia/Manila';
+
 const MANILA_DATE_FORMAT = new Intl.DateTimeFormat('en-CA', {
   timeZone: MANILA_TIME_ZONE,
   year: 'numeric',
@@ -156,9 +167,11 @@ const MANILA_DATE_FORMAT = new Intl.DateTimeFormat('en-CA', {
 
 export const manilaDate = (date: Date): string => {
   const parts = MANILA_DATE_FORMAT.formatToParts(date);
+
   const year = parts.find((part) => part.type === 'year')?.value;
   const month = parts.find((part) => part.type === 'month')?.value;
   const day = parts.find((part) => part.type === 'day')?.value;
+
   return `${year}-${month}-${day}`;
 };
 
@@ -166,28 +179,60 @@ export const manilaToday = (): string => manilaDate(new Date());
 
 const addDays = (date: string, days: number): string => {
   const value = new Date(`${date}T00:00:00Z`);
+
   value.setUTCDate(value.getUTCDate() + days);
+
   return value.toISOString().slice(0, 10);
 };
 
 const nextMonthStart = (month: string): string => {
   const [year, monthNumber] = month.split('-').map(Number);
+
   return monthNumber === 12
     ? `${year + 1}-01-01`
     : `${year}-${String(monthNumber + 1).padStart(2, '0')}-01`;
 };
 
+/**
+ * Summarizes sales and payments.
+ *
+ * Refunds reduce net sales, but do not automatically reduce
+ * the cash collected figure used for drawer reconciliation.
+ */
 function summarize(txns: Transaction[]) {
-  const sum = (list: Transaction[], getAmount: (txn: Transaction) => number) =>
-    list.reduce((total, txn) => total + getAmount(txn), 0);
+  const sum = (
+    list: Transaction[],
+    getAmount: (txn: Transaction) => number,
+  ) => list.reduce((total, txn) => total + getAmount(txn), 0);
 
-  const totalCash = sum(txns.filter((txn) => txn.paymentMethod === 'cash'), (txn) => txn.total);
-  const totalEwallet = sum(txns.filter((txn) => txn.paymentMethod !== 'cash'), (txn) => txn.total);
-  const totalDiscounts = sum(txns, (txn) => txn.discountAmount);
-  const totalRefunds = sum(txns, (txn) => txn.refundedAmount ?? 0);
+  const totalCash = sum(
+    txns.filter((txn) => txn.paymentMethod === 'cash'),
+    (txn) => txn.total,
+  );
+
+  const totalEwallet = sum(
+    txns.filter((txn) => txn.paymentMethod !== 'cash'),
+    (txn) => txn.total,
+  );
+
+  const totalDiscounts = sum(
+    txns,
+    (txn) => txn.discountAmount,
+  );
+
+  const totalRefunds = sum(
+    txns,
+    (txn) => txn.refundedAmount ?? 0,
+  );
+
   const totalSales = totalCash + totalEwallet - totalRefunds;
+
   const grossSales = totalCash + totalEwallet + totalDiscounts;
-  const serviceCharges = sum(txns, (txn) => txn.serviceCharge);
+
+  const serviceCharges = sum(
+    txns,
+    (txn) => txn.serviceCharge,
+  );
 
   return {
     totalSales,
@@ -201,11 +246,17 @@ function summarize(txns: Transaction[]) {
 }
 
 function summarizeCashMovements(movements: CashMovement[]) {
+  const cashIn = movements
+    .filter((movement) => movement.type === 'in')
+    .reduce((total, movement) => total + movement.amount, 0);
+
+  const cashOut = movements
+    .filter((movement) => movement.type === 'out')
+    .reduce((total, movement) => total + movement.amount, 0);
+
   return {
-    cashIn: movements.filter((movement) => movement.type === 'in')
-      .reduce((total, movement) => total + movement.amount, 0),
-    cashOut: movements.filter((movement) => movement.type === 'out')
-      .reduce((total, movement) => total + movement.amount, 0),
+    cashIn,
+    cashOut,
   };
 }
 
@@ -216,12 +267,25 @@ const PAYMENT_SELECT = `
     discount_amount,
     bill_status,
     refunded_amount,
-    refund ( refund_item ( order_item_id, quantity ) ),
+    refund (
+      refund_item (
+        order_item_id,
+        quantity
+      )
+    ),
     orders (
-      order_type, subtotal, created_at,
+      order_type,
+      subtotal,
+      created_at,
       order_item (
-        order_item_id, menu_id, quantity, item_subtotal,
-        menu ( menu_name, menu_category )
+        order_item_id,
+        menu_id,
+        quantity,
+        item_subtotal,
+        menu (
+          menu_name,
+          menu_category
+        )
       )
     )
   )
@@ -247,14 +311,24 @@ export class CashierStore {
   readonly closings = signal<DayClosing[]>([]);
 
   readonly todayClosing = computed(() =>
-    this.closings().find((closing) => closing.businessDate === manilaToday()) ?? null,
+    this.closings().find(
+      (closing) => closing.businessDate === manilaToday(),
+    ) ?? null,
   );
 
   readonly dailySummary = computed(() => {
     const today = manilaToday();
-    const todayTxns = this.transactions().filter((txn) => manilaDate(txn.settledAt) === today);
+
+    const todayTxns = this.transactions().filter(
+      (txn) => manilaDate(txn.settledAt) === today,
+    );
+
     const sales = summarize(todayTxns);
-    const movements = this.cashMovements().filter((movement) => movement.businessDate === today);
+
+    const movements = this.cashMovements().filter(
+      (movement) => movement.businessDate === today,
+    );
+
     const { cashIn, cashOut } = summarizeCashMovements(movements);
 
     return {
@@ -262,7 +336,11 @@ export class CashierStore {
       ...sales,
       cashIn,
       cashOut,
-      expectedDrawer: this.cashDrawer().openingBalance + sales.totalCash + cashIn - cashOut,
+      expectedDrawer:
+        this.cashDrawer().openingBalance +
+        sales.totalCash +
+        cashIn -
+        cashOut,
     };
   });
 
@@ -276,8 +354,16 @@ export class CashierStore {
     void this.loadCashMovements();
   }
 
+  // --------------------------------------------------
+  // TABLES
+  // --------------------------------------------------
+
   async loadTables(): Promise<void> {
-    const { data, error } = await this.sb.from('tables').select('*').eq('table_status', 'active');
+    const { data, error } = await this.sb
+      .from('tables')
+      .select('*')
+      .eq('table_status', 'active');
+
     if (error) {
       console.error('Error loading tables:', error);
       return;
@@ -285,18 +371,50 @@ export class CashierStore {
 
     this.tables.set(
       (data ?? [])
-        .map((row: any) => ({ id: row.table_id, number: row.table_number }))
-        .sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true })),
+        .map((row: any) => ({
+          id: row.table_id,
+          number: row.table_number,
+        }))
+        .sort((a, b) =>
+          String(a.number).localeCompare(
+            String(b.number),
+            undefined,
+            { numeric: true },
+          ),
+        ),
     );
   }
+
+  // --------------------------------------------------
+  // OPEN BILLS
+  // --------------------------------------------------
 
   async loadOpenBills(): Promise<void> {
     const { data, error } = await this.sb
       .from('orders')
       .select(`
-        order_id, order_type, order_status, order_source, subtotal, table_id, created_at,
-        bill!inner ( bill_status, bill_requested, total_amount, discount_amount ),
-        order_item ( menu_id, quantity, item_subtotal, menu ( menu_name, menu_category ) )
+        order_id,
+        order_type,
+        order_status,
+        order_source,
+        subtotal,
+        table_id,
+        created_at,
+        bill!inner (
+          bill_status,
+          bill_requested,
+          total_amount,
+          discount_amount
+        ),
+        order_item (
+          menu_id,
+          quantity,
+          item_subtotal,
+          menu (
+            menu_name,
+            menu_category
+          )
+        )
       `)
       .eq('order_status', 'pending')
       .in('bill.bill_status', ['open', 'unpaid']);
@@ -307,136 +425,288 @@ export class CashierStore {
     }
 
     const visible = (data ?? []).filter((row: any) => {
-      const bill = Array.isArray(row.bill) ? row.bill[0] : row.bill;
-      return row.order_source === 'pos' || bill?.bill_requested === true;
+      const bill = Array.isArray(row.bill)
+        ? row.bill[0]
+        : row.bill;
+
+      return (
+        row.order_source === 'pos' ||
+        bill?.bill_requested === true
+      );
     });
 
-    this.bills.set(visible.map((row: any): Bill => {
-      const bill = Array.isArray(row.bill) ? row.bill[0] : row.bill;
-      const isTakeOut = row.order_type !== 'dine-in';
-      const table = this.tables().find((entry) => entry.id === row.table_id);
-      const subtotal = Number(row.subtotal ?? 0);
-      const discountAmount = Number(bill?.discount_amount ?? 0);
-      const taxBase = subtotal - discountAmount;
-      const serviceCharge = Math.round(taxBase * 0.05);
+    this.bills.set(
+      visible.map((row: any): Bill => {
+        const bill = Array.isArray(row.bill)
+          ? row.bill[0]
+          : row.bill;
 
-      return {
-        id: row.order_id,
-        orderType: isTakeOut ? 'take-out' : 'dine-in',
-        tableLabel: isTakeOut
-          ? undefined
-          : table ? table.number : (row.table_id ? `Table ${row.table_id}` : undefined),
-        source: 'pos',
-        items: (row.order_item ?? []).map((item: any) => ({
-          menuItemId: String(item.menu_id),
-          name: item.menu?.menu_name || 'Unknown Item',
-          category: item.menu?.menu_category || 'Ulam',
-          price: item.quantity > 0 ? Number(item.item_subtotal) / item.quantity : 0,
-          quantity: item.quantity,
-        })),
-        subtotal,
-        serviceCharge,
-        discountAmount,
-        discount: discountAmount > 0 ? {
-          type: 'senior',
-          label: 'Discount',
-          percent: 20,
-          appliedAt: new Date(),
-          appliedBy: 'Cashier',
-        } : undefined,
-        total: Number(bill?.total_amount ?? taxBase + serviceCharge),
-        status: row.order_status === 'completed' || bill?.bill_status === 'paid' ? 'settled' : 'open',
-        createdAt: row.created_at ? new Date(row.created_at) : new Date(),
-      };
-    }));
+        const isTakeOut = row.order_type !== 'dine-in';
+
+        const table = this.tables().find(
+          (entry) => entry.id === row.table_id,
+        );
+
+        const subtotal = Number(row.subtotal ?? 0);
+        const discountAmount = Number(
+          bill?.discount_amount ?? 0,
+        );
+
+        const taxBase = subtotal - discountAmount;
+        const serviceCharge = Math.round(taxBase * 0.05);
+
+        return {
+          id: row.order_id,
+          orderType: isTakeOut ? 'take-out' : 'dine-in',
+
+          tableLabel: isTakeOut
+            ? undefined
+            : table
+              ? table.number
+              : row.table_id
+                ? `Table ${row.table_id}`
+                : undefined,
+
+          source: 'pos',
+
+          items: (row.order_item ?? []).map((item: any) => ({
+            menuItemId: String(item.menu_id),
+            name: item.menu?.menu_name || 'Unknown Item',
+            category: item.menu?.menu_category || 'Ulam',
+            price:
+              item.quantity > 0
+                ? Number(item.item_subtotal) / item.quantity
+                : 0,
+            quantity: item.quantity,
+          })),
+
+          subtotal,
+          serviceCharge,
+          discountAmount,
+
+          discount: discountAmount > 0
+            ? {
+                type: 'senior',
+                label: 'Discount',
+                percent: 20,
+                appliedAt: new Date(),
+                appliedBy: 'Cashier',
+              }
+            : undefined,
+
+          total: Number(
+            bill?.total_amount ?? taxBase + serviceCharge,
+          ),
+
+          status:
+            row.order_status === 'completed' ||
+            bill?.bill_status === 'paid'
+              ? 'settled'
+              : 'open',
+
+          createdAt: row.created_at
+            ? new Date(row.created_at)
+            : new Date(),
+        };
+      }),
+    );
   }
 
-  async loadTransactions(): Promise<void> {
-    const { data, error } = await this.sb
-      .from('payment')
-      .select(PAYMENT_SELECT)
-      .in('payment_status', ['completed', 'verified'])
-      .order('paid_at', { ascending: false })
-      .limit(500);
-
-    if (error) {
-      console.error('Error loading payments:', error);
-      return;
-    }
-
-    this.transactions.set((data ?? []).map(this.mapPayment));
-  }
+  // --------------------------------------------------
+  // PAYMENT MAPPING
+  // --------------------------------------------------
 
   private readonly mapPayment = (row: any): Transaction => {
-    const bill = Array.isArray(row.bill) ? row.bill[0] : row.bill;
-    const order = Array.isArray(bill?.orders) ? bill.orders[0] : bill?.orders;
+    const bill = Array.isArray(row.bill)
+      ? row.bill[0]
+      : row.bill;
+
+    const order = Array.isArray(bill?.orders)
+      ? bill.orders[0]
+      : bill?.orders;
+
     const refundedByItem = new Map<number, number>();
 
-    for (const refund of bill?.refund ?? []) {
+    const refunds = Array.isArray(bill?.refund)
+      ? bill.refund
+      : bill?.refund
+        ? [bill.refund]
+        : [];
+
+    for (const refund of refunds) {
       for (const item of refund.refund_item ?? []) {
-        const previous = refundedByItem.get(item.order_item_id) ?? 0;
-        refundedByItem.set(item.order_item_id, previous + Number(item.quantity));
+        const previous =
+          refundedByItem.get(item.order_item_id) ?? 0;
+
+        refundedByItem.set(
+          item.order_item_id,
+          previous + Number(item.quantity),
+        );
       }
     }
 
-    const items: BillItem[] = (order?.order_item ?? []).map((item: any) => ({
+    const items: BillItem[] = (
+      order?.order_item ?? []
+    ).map((item: any) => ({
       menuItemId: String(item.menu_id),
       name: item.menu?.menu_name || 'Unknown Item',
       category: item.menu?.menu_category || 'Ulam',
-      price: item.quantity > 0 ? Number(item.item_subtotal) / item.quantity : 0,
+
+      price:
+        item.quantity > 0
+          ? Number(item.item_subtotal) / item.quantity
+          : 0,
+
       quantity: item.quantity,
       orderItemId: item.order_item_id,
-      refundedQty: refundedByItem.get(item.order_item_id) ?? 0,
+
+      refundedQty:
+        refundedByItem.get(item.order_item_id) ?? 0,
     }));
 
     const subtotal = Number(order?.subtotal ?? 0);
-    const discountAmount = Number(bill?.discount_amount ?? 0);
+    const discountAmount = Number(
+      bill?.discount_amount ?? 0,
+    );
+
     const taxBase = subtotal - discountAmount;
     const serviceCharge = Math.round(taxBase * 0.05);
     const total = taxBase + serviceCharge;
-    const settledAt = new Date(row.paid_at ?? order?.created_at ?? Date.now());
+
+    const settledAt = new Date(
+      row.paid_at ?? order?.created_at ?? Date.now(),
+    );
+
+    // Normalize payment method values from the database.
+    const method = String(
+      row.payment_method ?? '',
+    ).toLowerCase().trim();
+
+    let paymentMethod: PaymentMethod = 'qr payment';
+
+    if (method === 'cash') {
+      paymentMethod = 'cash';
+    } else if (method === 'gcash') {
+      paymentMethod = 'gcash';
+    } else if (method === 'maya') {
+      paymentMethod = 'maya';
+    }
 
     return {
       id: String(row.payment_id),
-      billId: row.bill_id != null ? String(row.bill_id) : 'N/A',
-      orderType: order?.order_type === 'take-out' ? 'take-out' : 'dine-in',
+
+      billId:
+        row.bill_id != null
+          ? String(row.bill_id)
+          : 'N/A',
+
+      orderType:
+        order?.order_type === 'take-out'
+          ? 'take-out'
+          : 'dine-in',
+
       tableLabel: undefined,
       items,
+
       subtotal,
       serviceCharge,
       discountAmount,
-      discount: discountAmount > 0 ? {
-        type: 'senior',
-        label: 'Discount',
-        percent: 20,
-        appliedAt: new Date(),
-        appliedBy: 'Cashier',
-      } : undefined,
+
+      discount: discountAmount > 0
+        ? {
+            type: 'senior',
+            label: 'Discount',
+            percent: 20,
+            appliedAt: new Date(),
+            appliedBy: 'Cashier',
+          }
+        : undefined,
+
       total,
       amountTendered: total,
       change: 0,
-      paymentMethod: row.payment_method === 'cash' ? 'cash' : 'qr payment',
+
+      paymentMethod,
       settledAt,
       cashier: 'Cashier 1',
+
       billStatus: bill?.bill_status,
-      refundedAmount: Number(bill?.refunded_amount ?? 0),
+
+      refundedAmount: Number(
+        bill?.refunded_amount ?? 0,
+      ),
     };
   };
 
+  // --------------------------------------------------
+  // TRANSACTIONS
+  // --------------------------------------------------
+
+  async loadTransactions(): Promise<void> {
+    const pageSize = 500;
+    const transactions: Transaction[] = [];
+
+    try {
+      for (
+        let offset = 0;
+        ;
+        offset += pageSize
+      ) {
+        const { data, error } = await this.sb
+          .from('payment')
+          .select(PAYMENT_SELECT)
+          .in('payment_status', ['completed', 'verified'])
+          .order('paid_at', { ascending: false })
+          .order('payment_id', { ascending: false })
+          .range(offset, offset + pageSize - 1);
+
+        if (error) throw error;
+
+        const page = data ?? [];
+
+        transactions.push(
+          ...page.map(this.mapPayment),
+        );
+
+        if (page.length < pageSize) {
+          break;
+        }
+      }
+
+      this.transactions.set(transactions);
+    } catch (error) {
+      console.error('Error loading payments:', error);
+    }
+  }
+
+  // --------------------------------------------------
+  // DISCOUNT CATALOG
+  // --------------------------------------------------
+
   async loadDiscountCatalog(): Promise<void> {
-    const { data, error } = await this.sb.from('discount_types').select('*').eq('active', true);
+    const { data, error } = await this.sb
+      .from('discount_types')
+      .select('*')
+      .eq('active', true);
+
     if (error) {
       console.error('Error loading discount types:', error);
       return;
     }
 
-    this.discountCatalog.set((data ?? []).map((row: any) => ({
-      type: row.type,
-      label: row.label,
-      percent: Number(row.percent),
-      needsId: row.needs_id,
-    })));
+    this.discountCatalog.set(
+      (data ?? []).map((row: any) => ({
+        type: row.type,
+        label: row.label,
+        percent: Number(row.percent),
+        needsId: row.needs_id,
+      })),
+    );
   }
+
+  // --------------------------------------------------
+  // DISCOUNT AUDIT
+  // --------------------------------------------------
 
   async loadDiscountAudit(): Promise<void> {
     const { data, error } = await this.sb
@@ -450,42 +720,62 @@ export class CashierStore {
       return;
     }
 
-    this.discountAudit.set((data ?? []).map((row: any) => ({
-      id: row.id,
-      billId: row.bill_id,
-      action: row.action,
-      type: row.discount_type,
-      label: row.label,
-      percent: Number(row.percent),
-      amount: Number(row.amount),
-      customerName: row.customer_name,
-      idNumber: row.id_number,
-      cardData: row.card_data,
-      appliedBy: row.applied_by,
-      at: new Date(row.created_at),
-    })));
+    this.discountAudit.set(
+      (data ?? []).map((row: any) => ({
+        id: row.id,
+        billId: row.bill_id,
+        action: row.action,
+        type: row.discount_type,
+        label: row.label,
+        percent: Number(row.percent),
+        amount: Number(row.amount),
+        customerName: row.customer_name,
+        idNumber: row.id_number,
+        cardData: row.card_data,
+        appliedBy: row.applied_by,
+        at: new Date(row.created_at),
+      })),
+    );
   }
+
+  // --------------------------------------------------
+  // DAY CLOSINGS
+  // --------------------------------------------------
 
   private readonly mapClosing = (row: any): DayClosing => ({
     businessDate: row.business_date,
-    totalTransactions: Number(row.total_transactions),
-    grossSales: Number(row.gross_sales),
-    totalDiscounts: Number(row.total_discounts),
+
+    totalTransactions: Number(
+      row.total_transactions ?? 0,
+    ),
+
+    grossSales: Number(row.gross_sales ?? 0),
+    totalDiscounts: Number(row.total_discounts ?? 0),
     totalRefunds: Number(row.total_refunds ?? 0),
-    serviceCharges: Number(row.service_charges),
-    netSales: Number(row.net_sales),
-    cashSales: Number(row.cash_sales),
-    ewalletSales: Number(row.ewallet_sales),
-    openingBalance: Number(row.opening_balance),
-    expectedCash: Number(row.expected_cash),
-    actualCash: Number(row.actual_cash),
-    discrepancy: Number(row.discrepancy),
-    openBills: Number(row.open_bills),
-    closedBy: row.closed_by,
-    closedAt: row.created_at ? new Date(row.created_at) : new Date(),
+    serviceCharges: Number(row.service_charges ?? 0),
+    netSales: Number(row.net_sales ?? 0),
+
+    cashSales: Number(row.cash_sales ?? 0),
+    ewalletSales: Number(row.ewallet_sales ?? 0),
+
+    openingBalance: Number(row.opening_balance ?? 0),
+    expectedCash: Number(row.expected_cash ?? 0),
+    actualCash: Number(row.actual_cash ?? 0),
+    discrepancy: Number(row.discrepancy ?? 0),
+
+    openBills: Number(row.open_bills ?? 0),
+
+    closedBy: row.closed_by ?? 'Cashier',
+
+    closedAt: row.created_at
+      ? new Date(row.created_at)
+      : new Date(),
+
     cashIn: Number(row.cash_in ?? 0),
     cashOut: Number(row.cash_out ?? 0),
+
     notes: row.notes ?? '',
+
     denominations: row.denominations ?? undefined,
   });
 
@@ -501,14 +791,26 @@ export class CashierStore {
       return;
     }
 
-    this.closings.set((data ?? []).map(this.mapClosing));
+    this.closings.set(
+      (data ?? []).map(this.mapClosing),
+    );
   }
 
-  private async fetchCashMovements(businessDate: string): Promise<CashMovement[]> {
+  // --------------------------------------------------
+  // CASH MOVEMENTS
+  // --------------------------------------------------
+
+  private async fetchCashMovements(
+    businessDate: string,
+  ): Promise<CashMovement[]> {
     const pageSize = 500;
     const movements: CashMovement[] = [];
 
-    for (let offset = 0; ; offset += pageSize) {
+    for (
+      let offset = 0;
+      ;
+      offset += pageSize
+    ) {
       const { data, error } = await this.sb
         .from('cash_movement')
         .select('*')
@@ -520,27 +822,90 @@ export class CashierStore {
       if (error) throw error;
 
       const page = data ?? [];
-      movements.push(...page.map((row: any): CashMovement => ({
-        id: row.id,
-        businessDate: row.business_date,
-        type: row.type,
-        amount: Number(row.amount),
-        reason: row.reason,
-        cashier: row.cashier,
-        at: new Date(row.created_at),
-      })));
 
-      if (page.length < pageSize) return movements;
+      movements.push(
+        ...page.map((row: any): CashMovement => ({
+          id: Number(row.id),
+          businessDate: row.business_date,
+          type: row.type,
+          amount: Number(row.amount),
+          reason: row.reason,
+          cashier: row.cashier,
+          at: new Date(row.created_at),
+        })),
+      );
+
+      if (page.length < pageSize) {
+        return movements;
+      }
     }
   }
 
   async loadCashMovements(): Promise<void> {
     try {
-      this.cashMovements.set(await this.fetchCashMovements(manilaToday()));
+      this.cashMovements.set(
+        await this.fetchCashMovements(manilaToday()),
+      );
     } catch (error) {
       console.error('Error loading cash movements:', error);
     }
   }
+
+  async addCashMovement(
+    type: 'in' | 'out',
+    amount: number,
+    reason: string,
+    cashier = 'Cashier 1',
+  ): Promise<void> {
+    const date = manilaToday();
+    const cleanReason = reason.trim();
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Enter an amount above 0.');
+    }
+
+    if (!cleanReason) {
+      throw new Error('Please enter a reason.');
+    }
+
+    if (this.closings().some(
+      (closing) => closing.businessDate === date,
+    )) {
+      throw new Error('Today is already closed.');
+    }
+
+    // Check the database too, in case the local list is outdated.
+    const { data: closing, error: closingError } = await this.sb
+      .from('day_closings')
+      .select('business_date')
+      .eq('business_date', date)
+      .maybeSingle();
+
+    if (closingError) throw closingError;
+
+    if (closing) {
+      await this.loadClosings();
+      throw new Error('Today is already closed.');
+    }
+
+    const { error } = await this.sb
+      .from('cash_movement')
+      .insert({
+        business_date: date,
+        type,
+        amount,
+        reason: cleanReason,
+        cashier,
+      });
+
+    if (error) throw error;
+
+    await this.loadCashMovements();
+  }
+
+  // --------------------------------------------------
+  // CREATE BILL
+  // --------------------------------------------------
 
   async createBill(
     items: BillItem[],
@@ -548,7 +913,11 @@ export class CashierStore {
     tableLabel?: string,
     source: Bill['source'] = 'pos',
   ): Promise<Bill> {
-    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const subtotal = items.reduce(
+      (sum, item) => sum + item.price * item.quantity,
+      0,
+    );
+
     const serviceCharge = Math.round(subtotal * 0.05);
     const total = subtotal + serviceCharge;
 
@@ -559,35 +928,50 @@ export class CashierStore {
         order_status: 'pending',
         order_source: 'pos',
         subtotal,
-        table_id: orderType === 'take-out' ? 1 : (tableLabel ? Number(tableLabel.replace(/\D/g, '')) : 1),
+
+        table_id:
+          orderType === 'take-out'
+            ? 1
+            : tableLabel
+              ? Number(tableLabel.replace(/\D/g, ''))
+              : 1,
       })
       .select()
       .single();
 
     if (orderError) throw orderError;
 
-    const { error: itemsError } = await this.sb.from('order_item').insert(
-      items.map((item) => ({
-        order_id: order.order_id,
-        menu_id: item.menuItemId,
-        quantity: item.quantity,
-        item_subtotal: item.price * item.quantity,
-      })),
-    );
+    const { error: itemsError } = await this.sb
+      .from('order_item')
+      .insert(
+        items.map((item) => ({
+          order_id: order.order_id,
+          menu_id: item.menuItemId,
+          quantity: item.quantity,
+          item_subtotal: item.price * item.quantity,
+        })),
+      );
+
     if (itemsError) throw itemsError;
 
-    const { error: billError } = await this.sb.from('bill').insert({
-      order_id: order.order_id,
-      bill_status: 'open',
-      total_amount: total,
-      discount_amount: 0,
-    });
+    const { error: billError } = await this.sb
+      .from('bill')
+      .insert({
+        order_id: order.order_id,
+        bill_status: 'open',
+        total_amount: total,
+        discount_amount: 0,
+      });
+
     if (billError) throw billError;
 
     const bill: Bill = {
       id: order.order_id,
       orderType,
-      tableLabel: orderType === 'take-out' ? undefined : tableLabel,
+      tableLabel:
+        orderType === 'take-out'
+          ? undefined
+          : tableLabel,
       source,
       items,
       subtotal,
@@ -598,40 +982,79 @@ export class CashierStore {
       createdAt: new Date(),
     };
 
-    this.bills.update((previous) => [bill, ...previous]);
+    this.bills.update(
+      (previous) => [bill, ...previous],
+    );
+
     return bill;
   }
 
-  async updateBillItems(billId: string, items: BillItem[], tableLabel?: string): Promise<void> {
-    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  // --------------------------------------------------
+  // UPDATE BILL ITEMS
+  // --------------------------------------------------
+
+  async updateBillItems(
+    billId: string,
+    items: BillItem[],
+    tableLabel?: string,
+  ): Promise<void> {
+    const subtotal = items.reduce(
+      (sum, item) => sum + item.price * item.quantity,
+      0,
+    );
+
     const serviceCharge = Math.round(subtotal * 0.05);
     const total = subtotal + serviceCharge;
 
-    await this.sb.from('order_item').delete().eq('order_id', billId);
+    await this.sb
+      .from('order_item')
+      .delete()
+      .eq('order_id', billId);
 
-    const { error: itemsError } = await this.sb.from('order_item').insert(
-      items.map((item) => ({
-        order_id: billId,
-        menu_id: item.menuItemId,
-        quantity: item.quantity,
-        item_subtotal: item.price * item.quantity,
-      })),
-    );
+    const { error: itemsError } = await this.sb
+      .from('order_item')
+      .insert(
+        items.map((item) => ({
+          order_id: billId,
+          menu_id: item.menuItemId,
+          quantity: item.quantity,
+          item_subtotal: item.price * item.quantity,
+        })),
+      );
+
     if (itemsError) throw itemsError;
 
-    await this.sb.from('orders').update({ subtotal }).eq('order_id', billId);
-    await this.sb.from('bill').update({ total_amount: total }).eq('order_id', billId);
+    await this.sb
+      .from('orders')
+      .update({ subtotal })
+      .eq('order_id', billId);
+
+    await this.sb
+      .from('bill')
+      .update({ total_amount: total })
+      .eq('order_id', billId);
+
     await this.loadOpenBills();
   }
+
+  // --------------------------------------------------
+  // SETTLE BILL
+  // --------------------------------------------------
 
   async settleBill(
     billId: string,
     amountTendered: number,
     paymentMethod: PaymentMethod,
   ): Promise<Transaction | null> {
-    const bill = this.bills().find((entry) =>
-      entry.id === billId && (entry.status === 'open' || (entry.status as string) === 'unpaid'),
+    const bill = this.bills().find(
+      (entry) =>
+        entry.id === billId &&
+        (
+          entry.status === 'open' ||
+          (entry.status as string) === 'unpaid'
+        ),
     );
+
     if (!bill) return null;
 
     const { data: billData, error: findError } = await this.sb
@@ -640,13 +1063,22 @@ export class CashierStore {
       .eq('order_id', billId)
       .single();
 
-    if (findError || !billData) throw new Error('Bill not found.');
+    if (findError || !billData) {
+      throw new Error('Bill not found.');
+    }
 
     const actualBillId = billData.bill_id;
     const now = new Date().toISOString();
 
-    await this.sb.from('orders').update({ order_status: 'completed' }).eq('order_id', billId);
-    await this.sb.from('bill').update({ bill_status: 'paid' }).eq('bill_id', actualBillId);
+    await this.sb
+      .from('orders')
+      .update({ order_status: 'completed' })
+      .eq('order_id', billId);
+
+    await this.sb
+      .from('bill')
+      .update({ bill_status: 'paid' })
+      .eq('bill_id', actualBillId);
 
     const { data: pending } = await this.sb
       .from('payment')
@@ -665,12 +1097,17 @@ export class CashierStore {
     };
 
     const { data: payment, error } = pending
-      ? await this.sb.from('payment')
-        .update(paymentFields)
-        .eq('payment_id', pending.payment_id)
-        .select()
-        .single()
-      : await this.sb.from('payment').insert(paymentFields).select().single();
+      ? await this.sb
+          .from('payment')
+          .update(paymentFields)
+          .eq('payment_id', pending.payment_id)
+          .select()
+          .single()
+      : await this.sb
+          .from('payment')
+          .insert(paymentFields)
+          .select()
+          .single();
 
     if (error) throw error;
 
@@ -691,26 +1128,53 @@ export class CashierStore {
       cashier: 'Cashier 1',
     };
 
-    this.transactions.update((previous) => [tx, ...previous]);
-    this.bills.update((previous) =>
-      previous.map((entry) => entry.id === billId ? { ...entry, status: 'settled' } : entry),
+    this.transactions.update(
+      (previous) => [tx, ...previous],
+    );
+
+    this.bills.update(
+      (previous) =>
+        previous.map((entry) =>
+          entry.id === billId
+            ? { ...entry, status: 'settled' }
+            : entry,
+        ),
     );
 
     return tx;
   }
 
+  // --------------------------------------------------
+  // VOID BILL
+  // --------------------------------------------------
+
   async voidBill(billId: string): Promise<void> {
-    const { error } = await this.sb.from('orders').delete().eq('order_id', billId);
+    const { error } = await this.sb
+      .from('orders')
+      .delete()
+      .eq('order_id', billId);
+
     if (error) throw error;
 
-    this.bills.update((previous) => previous.filter((bill) => bill.id !== billId));
+    this.bills.update(
+      (previous) =>
+        previous.filter((bill) => bill.id !== billId),
+    );
   }
+
+  // --------------------------------------------------
+  // REFUND TRANSACTION
+  // --------------------------------------------------
 
   async refundTransaction(
     tx: Transaction,
     input: {
       type: 'full' | 'partial';
-      items: { orderItemId: number; quantity: number; amount: number }[];
+      items: {
+        orderItemId: number;
+        quantity: number;
+        amount: number;
+      }[];
       amount: number;
       reason: string;
       approvedBy?: string;
@@ -722,16 +1186,22 @@ export class CashierStore {
       p_amount: input.amount,
       p_reason: input.reason,
       p_approved_by: input.approvedBy ?? 'Manager',
+
       p_items: input.items.map((item) => ({
         order_item_id: item.orderItemId,
         quantity: item.quantity,
         amount: item.amount,
       })),
     });
+
     if (error) throw error;
 
     await this.loadTransactions();
   }
+
+  // --------------------------------------------------
+  // APPLY DISCOUNT
+  // --------------------------------------------------
 
   async applyDiscount(
     billId: string,
@@ -749,7 +1219,9 @@ export class CashierStore {
       .eq('order_id', billId)
       .single();
 
-    if (billError || !billData) throw new Error('Bill not found.');
+    if (billError || !billData) {
+      throw new Error('Bill not found.');
+    }
 
     const { data: orderData } = await this.sb
       .from('orders')
@@ -758,7 +1230,11 @@ export class CashierStore {
       .single();
 
     const subtotal = Number(orderData?.subtotal ?? 0);
-    const discountAmount = Math.round((subtotal * input.percent) / 100);
+
+    const discountAmount = Math.round(
+      (subtotal * input.percent) / 100,
+    );
+
     const taxBase = subtotal - discountAmount;
     const newServiceCharge = Math.round(taxBase * 0.05);
 
@@ -772,32 +1248,49 @@ export class CashierStore {
 
     if (updateError) throw updateError;
 
-    await this.sb.from('discount_audit').insert({
-      bill_id: billData.bill_id || billId,
-      action: 'applied',
-      discount_type: input.type,
-      label: input.type === 'senior'
-        ? 'Senior Citizen'
-        : input.type === 'pwd' ? 'PWD Discount' : 'Custom Discount',
-      percent: input.percent,
-      amount: discountAmount,
-      customer_name: input.customerName ?? null,
-      id_number: input.idNumber ?? null,
-      applied_by: input.appliedBy ?? 'Cashier 1',
-    });
+    await this.sb
+      .from('discount_audit')
+      .insert({
+        bill_id: billData.bill_id || billId,
+        action: 'applied',
+
+        discount_type: input.type,
+
+        label:
+          input.type === 'senior'
+            ? 'Senior Citizen'
+            : input.type === 'pwd'
+              ? 'PWD Discount'
+              : 'Custom Discount',
+
+        percent: input.percent,
+        amount: discountAmount,
+        customer_name: input.customerName ?? null,
+        id_number: input.idNumber ?? null,
+        applied_by: input.appliedBy ?? 'Cashier 1',
+      });
 
     await this.loadOpenBills();
     await this.loadDiscountAudit();
   }
 
-  async removeDiscount(billId: string, removedBy = 'Cashier 1'): Promise<void> {
+  // --------------------------------------------------
+  // REMOVE DISCOUNT
+  // --------------------------------------------------
+
+  async removeDiscount(
+    billId: string,
+    removedBy = 'Cashier 1',
+  ): Promise<void> {
     const { data: billData, error: billError } = await this.sb
       .from('bill')
       .select('*')
       .eq('order_id', billId)
       .single();
 
-    if (billError || !billData) throw new Error('Bill not found.');
+    if (billError || !billData) {
+      throw new Error('Bill not found.');
+    }
 
     const { data: orderData } = await this.sb
       .from('orders')
@@ -818,72 +1311,50 @@ export class CashierStore {
 
     if (updateError) throw updateError;
 
-    await this.sb.from('discount_audit').insert({
-      bill_id: billData.bill_id || billId,
-      action: 'removed',
-      discount_type: 'none',
-      label: 'Discount Removed',
-      percent: 0,
-      amount: 0,
-      applied_by: removedBy,
-    });
+    await this.sb
+      .from('discount_audit')
+      .insert({
+        bill_id: billData.bill_id || billId,
+        action: 'removed',
+        discount_type: 'none',
+        label: 'Discount Removed',
+        percent: 0,
+        amount: 0,
+        applied_by: removedBy,
+      });
 
     await this.loadOpenBills();
     await this.loadDiscountAudit();
   }
 
-  async addCashMovement(
-    type: 'in' | 'out',
-    amount: number,
-    reason: string,
-    cashier = 'Cashier 1',
-  ): Promise<void> {
-    const date = manilaToday();
-    const cleanReason = reason.trim();
+  // --------------------------------------------------
+  // FETCH TRANSACTIONS FOR A DATE RANGE
+  // --------------------------------------------------
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      throw new Error('Enter an amount above 0.');
-    }
-    if (!cleanReason) throw new Error('Please enter a reason.');
-    if (this.closings().some((closing) => closing.businessDate === date)) {
-      throw new Error('Today is already closed.');
-    }
-
-    const { data: closing, error: closingError } = await this.sb
-      .from('day_closings')
-      .select('business_date')
-      .eq('business_date', date)
-      .maybeSingle();
-
-    if (closingError) throw closingError;
-    if (closing) {
-      await this.loadClosings();
-      throw new Error('Today is already closed.');
-    }
-
-    const { error } = await this.sb.from('cash_movement').insert({
-      business_date: date,
-      type,
-      amount,
-      reason: cleanReason,
-      cashier,
-    });
-
-    if (error) throw error;
-    await this.loadCashMovements();
-  }
-
-  async fetchTransactionsBetween(startDate: string, endDate: string): Promise<Transaction[]> {
+  async fetchTransactionsBetween(
+    startDate: string,
+    endDate: string,
+  ): Promise<Transaction[]> {
     const pageSize = 500;
     const txns: Transaction[] = [];
 
-    for (let offset = 0; ; offset += pageSize) {
+    for (
+      let offset = 0;
+      ;
+      offset += pageSize
+    ) {
       const { data, error } = await this.sb
         .from('payment')
         .select(PAYMENT_SELECT)
         .in('payment_status', ['completed', 'verified'])
-        .gte('paid_at', `${startDate}T00:00:00+08:00`)
-        .lt('paid_at', `${endDate}T00:00:00+08:00`)
+        .gte(
+          'paid_at',
+          `${startDate}T00:00:00+08:00`,
+        )
+        .lt(
+          'paid_at',
+          `${endDate}T00:00:00+08:00`,
+        )
         .order('paid_at', { ascending: true })
         .order('payment_id', { ascending: true })
         .range(offset, offset + pageSize - 1);
@@ -891,113 +1362,248 @@ export class CashierStore {
       if (error) throw error;
 
       const page = data ?? [];
-      txns.push(...page.map(this.mapPayment));
-      if (page.length < pageSize) return txns;
+
+      txns.push(
+        ...page.map(this.mapPayment),
+      );
+
+      if (page.length < pageSize) {
+        return txns;
+      }
     }
   }
 
-  async buildReport(type: 'daily' | 'monthly', value: string): Promise<PeriodReport> {
-    const start = type === 'daily' ? value : `${value}-01`;
-    const date = new Date(`${start}T00:00:00Z`);
+  // --------------------------------------------------
+  // BUILD DAILY / MONTHLY REPORT
+  // --------------------------------------------------
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(start)
-      || Number.isNaN(date.getTime())
-      || date.toISOString().slice(0, 10) !== start) {
-      throw new Error(type === 'daily' ? 'Pick a valid date.' : 'Pick a valid month.');
+  async buildReport(
+    type: 'daily' | 'monthly',
+    value: string,
+  ): Promise<PeriodReport> {
+    const validFormat = type === 'daily'
+      ? /^\d{4}-\d{2}-\d{2}$/.test(value)
+      : /^\d{4}-\d{2}$/.test(value);
+
+    if (!validFormat) {
+      throw new Error(
+        type === 'daily'
+          ? 'Pick a valid date.'
+          : 'Pick a valid month.',
+      );
     }
 
-    const end = type === 'daily' ? addDays(start, 1) : nextMonthStart(value);
-    const txns = await this.fetchTransactionsBetween(start, end);
+    const start = type === 'daily'
+      ? value
+      : `${value}-01`;
+
+    const date = new Date(`${start}T00:00:00Z`);
+
+    if (
+      Number.isNaN(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== start
+    ) {
+      throw new Error(
+        type === 'daily'
+          ? 'Pick a valid date.'
+          : 'Pick a valid month.',
+      );
+    }
+
+    const end = type === 'daily'
+      ? addDays(start, 1)
+      : nextMonthStart(value);
+
+    const txns = await this.fetchTransactionsBetween(
+      start,
+      end,
+    );
+
     const sales = summarize(txns);
-    const perDay = new Map<string, { transactions: number; netSales: number }>();
+
+    const perDay = new Map<
+      string,
+      { transactions: number; netSales: number }
+    >();
 
     for (const txn of txns) {
       const key = manilaDate(txn.settledAt);
-      const row = perDay.get(key) ?? { transactions: 0, netSales: 0 };
+
+      const row = perDay.get(key) ?? {
+        transactions: 0,
+        netSales: 0,
+      };
+
       row.transactions++;
-      row.netSales += txn.total - (txn.refundedAmount ?? 0);
+
+      row.netSales +=
+        txn.total - (txn.refundedAmount ?? 0);
+
       perDay.set(key, row);
     }
 
-    const label = date.toLocaleDateString('en-PH', type === 'daily'
-      ? { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: MANILA_TIME_ZONE }
-      : { year: 'numeric', month: 'long', timeZone: MANILA_TIME_ZONE });
+    const label = date.toLocaleDateString(
+      'en-PH',
+      type === 'daily'
+        ? {
+            weekday: 'long',
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+            timeZone: MANILA_TIME_ZONE,
+          }
+        : {
+            year: 'numeric',
+            month: 'long',
+            timeZone: MANILA_TIME_ZONE,
+          },
+    );
 
     return {
       type,
       key: value,
       label,
+
       totalTransactions: txns.length,
+
       grossSales: sales.grossSales,
       totalDiscounts: sales.totalDiscounts,
       totalRefunds: sales.totalRefunds,
       netSales: sales.totalSales,
+
       cashSales: sales.totalCash,
       ewalletSales: sales.totalEwallet,
       serviceCharges: sales.serviceCharges,
+
       days: [...perDay]
-        .map(([businessDate, row]) => ({ date: businessDate, ...row }))
-        .sort((a, b) => a.date.localeCompare(b.date)),
+        .map(([businessDate, row]) => ({
+          date: businessDate,
+          ...row,
+        }))
+        .sort((a, b) =>
+          a.date.localeCompare(b.date),
+        ),
+
       txns,
     };
   }
 
-  // Supports the old (actualCash, closedBy) call and the new
-  // (actualCash, notes, denominations, closedBy) call.
-  async closeDay(actualCash: number, closedBy?: string): Promise<DayClosing>;
+  // --------------------------------------------------
+  // CLOSE DAY
+  // --------------------------------------------------
+
+  // Supports the old (actualCash, closedBy) call.
+  async closeDay(
+    actualCash: number,
+    closedBy?: string,
+  ): Promise<DayClosing>;
+
+  // Supports the new (actualCash, notes, denominations, closedBy) call.
   async closeDay(
     actualCash: number,
     notes: string,
     denominations: Record<number, number>,
     closedBy?: string,
   ): Promise<DayClosing>;
+
   async closeDay(
     actualCash: number,
     notesOrClosedBy?: string,
     denominations?: Record<number, number>,
     closedBy = 'Cashier 1',
   ): Promise<DayClosing> {
-    if (!Number.isFinite(actualCash) || actualCash < 0) {
+    if (
+      !Number.isFinite(actualCash) ||
+      actualCash < 0
+    ) {
       throw new Error('Enter a valid cash count.');
     }
 
     const date = manilaToday();
-    if (this.closings().some((closing) => closing.businessDate === date)) {
+
+    if (
+      this.closings().some(
+        (closing) => closing.businessDate === date,
+      )
+    ) {
       throw new Error('Today has already been closed.');
     }
 
-    const notes = denominations ? (notesOrClosedBy ?? '').trim() : '';
-    const cashier = denominations ? closedBy : notesOrClosedBy ?? closedBy;
+    const notes = denominations
+      ? (notesOrClosedBy ?? '').trim()
+      : '';
 
+    const cashier = denominations
+      ? closedBy
+      : notesOrClosedBy ?? closedBy;
+
+    // Check the database before processing the closing.
+    const { data: existingClosing, error: checkError } =
+      await this.sb
+        .from('day_closings')
+        .select('business_date')
+        .eq('business_date', date)
+        .maybeSingle();
+
+    if (checkError) throw checkError;
+
+    if (existingClosing) {
+      await this.loadClosings();
+      throw new Error('Today has already been closed.');
+    }
+
+    // Always fetch the complete records for the day.
     const [txns, movements] = await Promise.all([
-      this.fetchTransactionsBetween(date, addDays(date, 1)),
+      this.fetchTransactionsBetween(
+        date,
+        addDays(date, 1),
+      ),
       this.fetchCashMovements(date),
     ]);
 
     const sales = summarize(txns);
-    const { cashIn, cashOut } = summarizeCashMovements(movements);
-    const openingBalance = this.cashDrawer().openingBalance;
-    const expectedCash = openingBalance + sales.totalCash + cashIn - cashOut;
+
+    const { cashIn, cashOut } =
+      summarizeCashMovements(movements);
+
+    const openingBalance =
+      this.cashDrawer().openingBalance;
+
+    // Refunds do not reduce drawer cash.
+    const expectedCash =
+      openingBalance +
+      sales.totalCash +
+      cashIn -
+      cashOut;
 
     const { data, error } = await this.sb
       .from('day_closings')
       .insert({
         business_date: date,
+
         total_transactions: txns.length,
+
         gross_sales: sales.grossSales,
         total_discounts: sales.totalDiscounts,
         total_refunds: sales.totalRefunds,
         service_charges: sales.serviceCharges,
         net_sales: sales.totalSales,
+
         cash_sales: sales.totalCash,
         ewallet_sales: sales.totalEwallet,
+
         cash_in: cashIn,
         cash_out: cashOut,
+
         opening_balance: openingBalance,
         expected_cash: expectedCash,
         actual_cash: actualCash,
         discrepancy: actualCash - expectedCash,
-        open_bills: this.bills().filter((bill) => bill.status === 'open').length,
+
+        open_bills: this.bills().filter(
+          (bill) => bill.status === 'open',
+        ).length,
+
         closed_by: cashier,
         notes: notes || null,
         denominations: denominations ?? {},
@@ -1010,16 +1616,27 @@ export class CashierStore {
         await this.loadClosings();
         throw new Error('Today has already been closed.');
       }
+
       throw error;
     }
 
     const closing = this.mapClosing(data);
+
     this.closings.update((previous) => [
       closing,
-      ...previous.filter((entry) => entry.businessDate !== date),
+      ...previous.filter(
+        (entry) => entry.businessDate !== date,
+      ),
     ]);
+
     return closing;
   }
 
-  async loadCashDrawer(): Promise<void> {}
+  // --------------------------------------------------
+  // CASH DRAWER
+  // --------------------------------------------------
+
+  async loadCashDrawer(): Promise<void> {
+    // Existing placeholder.
+  }
 }

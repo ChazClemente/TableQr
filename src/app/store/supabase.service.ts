@@ -130,6 +130,43 @@ export interface AnalyticsSampleData {
   benchmarks: AnalyticsPrepBenchmark[];
 }
 
+// ---- New: real analytics report types ----
+export interface AnalyticsSaleItem {
+  menuItemId: number;
+  name: string;
+  quantity: number;
+  revenue: number;
+}
+
+export interface AnalyticsSale {
+  paymentId: number;
+  billId: number;
+  orderId: number;
+  paidAt: Date;
+  method: string;
+  status: string;
+  total: number; // bill.total_amount (after discount)
+  discount: number; // bill.discount_amount
+  refunded: number; // bill.refunded_amount
+  items: AnalyticsSaleItem[];
+}
+
+export interface AnalyticsRefund {
+  refundId: number;
+  billId: number;
+  type: string;
+  amount: number;
+  reason: string;
+  approvedBy: string;
+  createdAt: Date;
+  items: { menuItemId: number; name: string; quantity: number; amount: number }[];
+}
+
+export interface AnalyticsReport {
+  sales: AnalyticsSale[];
+  refunds: AnalyticsRefund[];
+}
+
 interface StaffProfileRow {
   user_id: string;
   display_name: string;
@@ -174,6 +211,47 @@ interface AnalyticsBenchmarkRow {
   benchmark_max_minutes: number;
 }
 
+// ---- New: row shapes for the real analytics report ----
+interface ReportPaymentRow {
+  payment_id: number;
+  payment_method: string;
+  paid_at: string;
+  bill: {
+    bill_id: number;
+    order_id: number;
+    total_amount: number;
+    discount_amount: number | null;
+    refunded_amount: number;
+    bill_status: string;
+    orders: {
+      order_id: number;
+      is_sample: boolean;
+      order_item: {
+        menu_id: number;
+        quantity: number;
+        item_subtotal: number;
+        menu: { menu_name: string } | null;
+      }[];
+    } | null;
+  } | null;
+}
+
+interface ReportRefundRow {
+  refund_id: number;
+  bill_id: number;
+  refund_type: string;
+  amount: number;
+  reason: string;
+  approved_by: string | null;
+  created_at: string;
+  bill: { orders: { is_sample: boolean } | null } | null;
+  refund_item: {
+    quantity: number;
+    amount: number;
+    order_item: { menu_id: number; menu: { menu_name: string } | null } | null;
+  }[];
+}
+
 declare global {
   interface Window {
     __SUPABASE_CONFIG__?: SupabaseRuntimeConfig;
@@ -186,17 +264,17 @@ export class SupabaseService {
 
   constructor() {
     const config = window.__SUPABASE_CONFIG__;
-  const url = config?.url || environment.supabaseUrl;
-  const key = config?.publishableKey || environment.supabaseAnonKey;
+    const url = config?.url || environment.supabaseUrl;
+    const key = config?.publishableKey || environment.supabaseAnonKey;
 
-  if (!url || !key) {
-    throw new Error('Supabase is not configured. Set public/supabase-config.js or environment.ts.');
+    if (!url || !key) {
+      throw new Error('Supabase is not configured. Set public/supabase-config.js or environment.ts.');
+    }
+
+    this.client = createClient(url, key, {
+      auth: { storageKey: 'kkan-staff-auth' },
+    });
   }
-
-     this.client = createClient(url, key, {
-     auth: { storageKey: 'kkan-staff-auth' },
-   });
-}
 
   async signIn(email: string, password: string) {
     const { data, error } = await this.client.auth.signInWithPassword({ email, password });
@@ -393,7 +471,8 @@ export class SupabaseService {
     }
   }
 
-    async getAnalyticsSampleData(
+  // ---- OLD: sample analytics (kept in case another page still uses it) ----
+  async getAnalyticsSampleData(
     start: Date,
     end: Date,
     mode: 'sample' | 'real' = 'sample',
@@ -446,7 +525,7 @@ export class SupabaseService {
         .from('payment')
         .select('bill_id')
         .in('bill_id', billIds)
-        .eq('payment_status', 'paid')
+        .in('payment_status', ['paid', 'completed', 'verified'])
         .returns<AnalyticsPaymentRow[]>();
       if (paymentsError) throw paymentsError;
       const paidBillIds = new Set((payments ?? []).map((row) => row.bill_id));
@@ -495,6 +574,84 @@ export class SupabaseService {
     });
 
     return { orders, items, benchmarks };
+  }
+
+  // ---- NEW: real analytics report (payments + refunds in a date range) ----
+  async getAnalyticsReport(start: Date, endExclusive: Date): Promise<AnalyticsReport> {
+    const [paymentsResult, refundsResult] = await Promise.all([
+      this.client
+        .from('payment')
+        .select(`payment_id,payment_method,paid_at,
+          bill:bill_id(bill_id,order_id,total_amount,discount_amount,refunded_amount,bill_status,
+            orders:order_id(order_id,is_sample,
+              order_item(menu_id,quantity,item_subtotal,menu:menu_id(menu_name))))`)
+        .in('payment_status', ['paid', 'completed', 'verified'])
+        .gte('paid_at', start.toISOString())
+        .lt('paid_at', endExclusive.toISOString())
+        .order('paid_at', { ascending: false })
+        .returns<ReportPaymentRow[]>(),
+      this.client
+        .from('refund')
+        .select(`refund_id,bill_id,refund_type,amount,reason,approved_by,created_at,
+          bill:bill_id(orders:order_id(is_sample)),
+          refund_item(quantity,amount,order_item:order_item_id(menu_id,menu:menu_id(menu_name)))`)
+        .gte('created_at', start.toISOString())
+        .lt('created_at', endExclusive.toISOString())
+        .order('created_at', { ascending: false })
+        .returns<ReportRefundRow[]>(),
+    ]);
+    if (paymentsResult.error) throw paymentsResult.error;
+    if (refundsResult.error) throw refundsResult.error;
+
+    const sales: AnalyticsSale[] = (paymentsResult.data ?? []).flatMap((row) => {
+      const bill = row.bill;
+      const order = bill?.orders;
+      if (!bill || !order || order.is_sample) return [];
+      if (!['paid', 'partially_refunded', 'voided'].includes(bill.bill_status)) return [];
+      return [{
+        paymentId: row.payment_id,
+        billId: bill.bill_id,
+        orderId: bill.order_id,
+        paidAt: new Date(row.paid_at),
+        method: row.payment_method,
+        status: bill.bill_status,
+        total: Number(bill.total_amount),
+        discount: Number(bill.discount_amount ?? 0),
+        refunded: Number(bill.refunded_amount),
+        items: (order.order_item ?? []).map((i) => ({
+          menuItemId: i.menu_id,
+          name: i.menu?.menu_name ?? `Item #${i.menu_id}`,
+          quantity: i.quantity,
+          revenue: Number(i.item_subtotal),
+        })),
+      }];
+    });
+
+    const refunds: AnalyticsRefund[] = (refundsResult.data ?? []).flatMap((row) => {
+      const order = row.bill?.orders;
+if (!order || order.is_sample) return [];
+      return [{
+        refundId: row.refund_id,
+        billId: row.bill_id,
+        type: row.refund_type,
+        amount: Number(row.amount),
+        reason: row.reason,
+        approvedBy: row.approved_by ?? '—',
+        createdAt: new Date(row.created_at),
+        items: (row.refund_item ?? []).flatMap((ri) =>
+          ri.order_item
+            ? [{
+                menuItemId: ri.order_item.menu_id,
+                name: ri.order_item.menu?.menu_name ?? `Item #${ri.order_item.menu_id}`,
+                quantity: ri.quantity,
+                amount: Number(ri.amount),
+              }]
+            : [],
+        ),
+      }];
+    });
+
+    return { sales, refunds };
   }
 
   private auditLogQuery(filters: AuditFilters) {

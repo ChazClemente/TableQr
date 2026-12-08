@@ -31,4 +31,5 @@ export interface KitchenTicket {
   fireInSeconds: number;
   items: KitchenTicketItem[];
   isVoided?: boolean;
+  cancellationAcknowledged?: boolean;
 }

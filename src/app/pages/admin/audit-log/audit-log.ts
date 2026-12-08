@@ -7,10 +7,13 @@ import {
   type AuditEventRecord,
   type AuditEventType,
   type AuditSeverity,
+  type PaymentAuditRecord,
   type StaffProfile,
 } from '../../../store/supabase.service';
 
-const ACTION_META: Record<AuditEventType, { label: string; icon: string; sev: AuditSeverity }> = {
+type AuditAction = AuditEventType | 'payment';
+
+const ACTION_META: Record<AuditAction, { label: string; icon: string; sev: AuditSeverity }> = {
   staff_signed_in:      { label: 'Staff Sign-in',      icon: '🔑', sev: 'info' },
   staff_signed_out:     { label: 'Staff Sign-out',     icon: '🚪', sev: 'info' },
   staff_invited:        { label: 'Staff Invited',      icon: '✉️', sev: 'info' },
@@ -23,6 +26,7 @@ const ACTION_META: Record<AuditEventType, { label: string; icon: string; sev: Au
   menu_delete:          { label: 'Menu Item Deleted',  icon: '🗑', sev: 'critical' },
   bill_void:            { label: 'Bill Void',          icon: '❌', sev: 'critical' },
   discount_applied:     { label: 'Discount Applied',   icon: '🏷', sev: 'warn' },
+  payment:            { label: 'Payment Received',   icon: '💵', sev: 'info' },
 };
 
 const SEV_STYLE = {
@@ -31,12 +35,12 @@ const SEV_STYLE = {
   critical: { bg: '#C0392B12', text: '#C0392B', border: '#C0392B50' },
 };
 
-const ALL_ACTIONS = Object.keys(ACTION_META) as AuditEventType[];
+const ALL_ACTIONS = Object.keys(ACTION_META) as AuditAction[];
 const PAGE_SIZE = 15;
 
 interface DisplayAuditEvent {
   id: string;
-  action: AuditEventType;
+  action: AuditAction;
   userId: string | null;
   userName: string;
   detail: string;
@@ -62,13 +66,14 @@ private requestId = 0;
   users: StaffProfile[] = [];
   counts: Record<AuditSeverity, number> = { info: 0, warn: 0, critical: 0 };
   totalCount = 0;
+  pageCount = 0;
   loading = true;
   exporting = false;
   accessGranted = false;
   error = '';
 
   filterSev: AuditSeverity | 'all' = 'all';
-  filterAction: AuditEventType | 'all' = 'all';
+  filterAction: AuditAction  | 'all' = 'all';
   filterUser = 'all';
   search = '';
   page = 0;
@@ -103,7 +108,7 @@ private requestId = 0;
   }
 
   get paginated() { return this.events; }
-  get totalPages() { return Math.ceil(this.totalCount / PAGE_SIZE); }
+  get totalPages() { return this.pageCount; }
 
   count(severity: AuditSeverity) { return this.counts[severity]; }
 
@@ -121,29 +126,108 @@ private requestId = 0;
 
 async loadPage(page: number) {
   if (!this.accessGranted) return;
-  const myRequest = ++this.requestId;   // add
+  const myRequest = ++this.requestId;
   this.page = page;
   this.loading = true;
   this.error = '';
   try {
-    const result = await this.supabase.getAuditLogPage(this.page, PAGE_SIZE, {
-        severity: this.filterSev,
-        eventType: this.filterAction,
-        actorUserId: this.filterUser,
-        search: this.search,
-      });
-    if (myRequest !== this.requestId) return;   // add: ignore stale responses
-    this.events = result.events.map((event) => this.toDisplayEvent(event));
-    this.totalCount = result.totalCount;
-    this.counts = result.counts;
+    const auditFilters = {
+      severity: this.filterSev,
+      eventType: this.filterAction === 'payment' ? 'all' as const : this.filterAction,
+      actorUserId: this.filterUser,
+      search: this.search,
+    };
+    const paymentsAllowed =
+      (this.filterAction === 'all' || this.filterAction === 'payment') &&
+      (this.filterSev === 'all' || this.filterSev === 'info') &&
+      this.filterUser === 'all';
+    const paymentsOnly = this.filterAction === 'payment';
+    const searchTerms = this.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matchesSearch = (e: DisplayAuditEvent) =>
+      searchTerms.every((t) => e.detail.toLowerCase().includes(t) || e.userName.toLowerCase().includes(t));
+
+    const [counts, paymentTotal] = await Promise.all([
+      this.supabase.getAuditCounts(),
+      this.supabase.getPaymentCount(),
+    ]);
+
+    let events: DisplayAuditEvent[] = [];
+    let total = 0;
+    let pages = 0;
+
+    const loadPaymentsOnly = async () => {
+      if (searchTerms.length) {
+        const all = await this.supabase.getPaymentEvents({ limit: 1000 });
+        const filtered = all.map((p) => this.paymentToDisplay(p)).filter(matchesSearch);
+        total = filtered.length;
+        events = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+      } else {
+        const rows = await this.supabase.getPaymentEvents({ limit: PAGE_SIZE, offset: page * PAGE_SIZE });
+        total = paymentTotal;
+        events = rows.map((p) => this.paymentToDisplay(p));
+      }
+      pages = Math.ceil(total / PAGE_SIZE);
+    };
+
+    if (paymentsOnly) {
+      await loadPaymentsOnly();
+    } else {
+      const result = await this.supabase.getAuditLogPage(page, PAGE_SIZE, auditFilters);
+      if (myRequest !== this.requestId) return;
+      if (paymentsAllowed && result.totalCount === 0) {
+        await loadPaymentsOnly();
+      } else {
+        const auditEvents = result.events.map((event) => this.toDisplayEvent(event));
+        let merged = auditEvents;
+        total = result.totalCount;
+        pages = Math.ceil(result.totalCount / PAGE_SIZE);
+        if (paymentsAllowed && auditEvents.length) {
+          const isFirst = page === 0;
+          const isLast = (page + 1) * PAGE_SIZE >= result.totalCount;
+          const rows = await this.supabase.getPaymentEvents({
+            to: isFirst ? undefined : auditEvents[0].at,
+            from: isLast ? undefined : auditEvents[auditEvents.length - 1].at,
+            limit: 1000,
+          });
+          const payments = rows.map((p) => this.paymentToDisplay(p)).filter(matchesSearch);
+          merged = [...auditEvents, ...payments].sort((a, b) => b.at.getTime() - a.at.getTime());
+          total += searchTerms.length ? payments.length : paymentTotal;
+        }
+        events = merged;
+      }
+    }
+    if (myRequest !== this.requestId) return;
+    this.events = events;
+    this.totalCount = total;
+    this.pageCount = pages;
+    this.counts = { ...counts, info: counts.info + paymentTotal };
   } catch (error) {
-    if (myRequest !== this.requestId) return;   // add
+    if (myRequest !== this.requestId) return;
     this.error = this.errorMessage(error, 'Could not load the audit log.');
   } finally {
-    if (myRequest === this.requestId) this.loading = false;   // changed
+    if (myRequest === this.requestId) this.loading = false;
     this.cdr.markForCheck();
   }
 }
+  private paymentToDisplay(p: PaymentAuditRecord): DisplayAuditEvent {
+    const methodLabels: Record<string, string> = { gcash: 'GCash', maya: 'Maya', paymaya: 'Maya', qrph: 'QR Ph' };
+    const via = p.channel === 'cashier'
+      ? 'Cashier (Cash)'
+      : `QR${methodLabels[p.method] ? ` (${methodLabels[p.method]})` : ''}`;
+    const bill = p.billId != null ? `Bill #${p.billId}` : 'Bill #N/A';
+    const amount = p.amount !== null
+      ? ` · ${new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(p.amount)}`
+      : '';
+    return {
+      id: `payment-${p.id}`,
+      action: 'payment',
+      userId: null,
+      userName: p.channel === 'cashier' ? 'Cashier' : 'Customer (QR)',
+      detail: `Paid via ${via} · ${bill}${amount}`,
+      at: p.paidAt,
+      severity: 'info',
+    };
+  }
 
   formatTime(date: Date) {
     return date.toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -155,7 +239,7 @@ async loadPage(page: number) {
     try {
       const records = await this.supabase.exportAuditLog({
         severity: this.filterSev,
-        eventType: this.filterAction,
+                eventType: this.filterAction === 'payment' ? 'all' : this.filterAction,
         actorUserId: this.filterUser,
         search: this.search,
       });

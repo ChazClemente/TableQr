@@ -54,6 +54,24 @@ interface AuditLogRow {
   severity: AuditSeverity;
   created_at: string;
 }
+export interface PaymentAuditRecord {
+  id: string;
+  billId: number | null;
+  method: string;
+  channel: 'cashier' | 'qr';
+  amount: number | null;
+  paidAt: Date;
+}
+
+interface PaymentAuditRow {
+  payment_id: number | string;
+  bill_id: number | null;
+  payment_method: string | null;
+  paid_at: string;
+  bill: { total_amount: number | string | null } | { total_amount: number | string | null }[] | null;
+}
+
+const PAID_PAYMENT_STATUSES = ['paid', 'completed', 'verified'];
 
 export interface AuditLogPage {
   events: AuditEventRecord[];
@@ -325,6 +343,43 @@ export class SupabaseService {
       counts,
     };
   }
+    async getPaymentEvents(opts: { from?: Date; to?: Date; limit?: number; offset?: number } = {}): Promise<PaymentAuditRecord[]> {
+    const limit = opts.limit ?? 15;
+    const offset = opts.offset ?? 0;
+    let query = this.client
+      .from('payment')
+      .select('payment_id,bill_id,payment_method,paid_at,bill(total_amount)')
+      .in('payment_status', PAID_PAYMENT_STATUSES)
+      .not('paid_at', 'is', null)
+      .order('paid_at', { ascending: false });
+    if (opts.to) query = query.lte('paid_at', opts.to.toISOString());
+    if (opts.from) query = query.gt('paid_at', opts.from.toISOString());
+    const { data, error } = await query.range(offset, offset + limit - 1).returns<PaymentAuditRow[]>();
+    if (error) throw error;
+    return (data ?? []).map((row) => {
+      const bill = Array.isArray(row.bill) ? row.bill[0] : row.bill;
+      const amount = bill?.total_amount != null ? Number(bill.total_amount) : null;
+      const method = String(row.payment_method ?? '').toLowerCase();
+      return {
+        id: String(row.payment_id),
+        billId: row.bill_id,
+        method,
+        channel: method === 'cash' ? 'cashier' : 'qr',
+        amount: amount !== null && Number.isFinite(amount) ? amount : null,
+        paidAt: new Date(row.paid_at),
+      };
+    });
+  }
+
+  async getPaymentCount(): Promise<number> {
+    const { count, error } = await this.client
+      .from('payment')
+      .select('payment_id', { count: 'exact', head: true })
+      .in('payment_status', PAID_PAYMENT_STATUSES)
+      .not('paid_at', 'is', null);
+    if (error) throw error;
+    return count ?? 0;
+  }
 
   async exportAuditLog(filters: AuditFilters): Promise<AuditEventRecord[]> {
     const batchSize = 1000;
@@ -458,7 +513,7 @@ export class SupabaseService {
     return query.returns<AuditLogRow[]>();
   }
 
-  private async getAuditCounts(): Promise<Record<AuditSeverity, number>> {
+  async getAuditCounts(): Promise<Record<AuditSeverity, number>> {
     const severities: AuditSeverity[] = ['info', 'warn', 'critical'];
     const results = await Promise.all(severities.map(async (severity) => {
       const { count, error } = await this.client

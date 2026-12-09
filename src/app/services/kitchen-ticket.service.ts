@@ -58,6 +58,7 @@ export class KitchenTicketService {
   private readonly ticketsState = signal<TicketBase[]>([]);
   private readonly nowMs = signal(Date.now());
   private reloadTimer: number | undefined;
+  private readonly advancing = new Set<number>();
   private loadVersion = 0;
 
   readonly tickets = computed<KitchenTicket[]>(() => {
@@ -297,23 +298,40 @@ items,
   await this.load();
 }
 
-  async advanceItem(ticket: KitchenTicket, item: KitchenTicketItem): Promise<void> {
-    if (ticket.isVoided || item.quantity === 0 || item.status === 'Served') return;
+ async advanceItem(ticket: KitchenTicket, item: KitchenTicketItem): Promise<void> {
+  if (ticket.isVoided || item.quantity === 0 || item.status === 'Served') return;
+  if (this.advancing.has(item.ticketItemId)) return; // ignore repeated clicks while in flight
+  this.advancing.add(item.ticketItemId);
 
+  // Optimistic update: show the next status immediately.
+  const next: Record<string, TicketStage> = { Pending: 'Preparing', Preparing: 'Ready', Ready: 'Served' };
+  const from = item.status;
+  this.ticketsState.update((list) =>
+    list.map((t) =>
+      t.id !== ticket.id
+        ? t
+        : { ...t, items: t.items.map((i) => (i.ticketItemId === item.ticketItemId ? { ...i, status: next[from] } : i)) },
+    ),
+  );
+
+  try {
     const { data: moved, error } = await this.db.rpc('advance_ticket_item', {
       p_item: item.ticketItemId,
-      p_from: toDbStage[item.status],
+      p_from: toDbStage[from],
     });
     if (error) console.error('Item update failed', error);
 
     // QR stock is deducted per item when its preparation starts.
-    if (moved && item.status === 'Pending' && ticket.source === 'QR' && item.menuItemId) {
+    if (moved && from === 'Pending' && ticket.source === 'QR' && item.menuItemId) {
       this.inventory.deductStockForBill(`${ticket.id}-${item.ticketItemId}`, [
         { menuItemId: item.menuItemId, quantity: item.quantity },
       ]);
     }
-    await this.load();
+  } finally {
+    this.advancing.delete(item.ticketItemId);
+    void this.load(); // reconcile with the database (also rolls back on error)
   }
+}
 
   elapsedMinutes(ticket: KitchenTicket): number {
     return Math.max(0, Math.floor((this.nowMs() - ticket.submittedAt.getTime()) / 60_000));

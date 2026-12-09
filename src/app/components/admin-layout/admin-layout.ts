@@ -2,12 +2,12 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { OrnateLeaf } from '../../components/ornate-leaf/ornate-leaf';
 import { SupabaseService } from '../../store/supabase.service';
-import { NotificationContainer } from '../notification-container/notification-container';
+import { NotificationPanel } from '../notification-panel/notification-panel';
 import { AdminLiveService } from '../../services/admin-live.service';
 
 @Component({
   selector: 'app-admin-layout',
-  imports: [RouterLink, RouterOutlet, OrnateLeaf, NotificationContainer],
+  imports: [RouterLink, RouterOutlet, OrnateLeaf, NotificationPanel],
   template: `
     <div class="min-h-screen flex flex-col" style="background-color: #F4ECD8">
       <header class="texture-paper border-b" style="background: linear-gradient(135deg, #2C1810 0%, #5C2E0A 100%); border-color: #C4A882; padding: 12px 20px">
@@ -23,7 +23,7 @@ import { AdminLiveService } from '../../services/admin-live.service';
           </div>
           <div class="ml-auto flex items-center gap-4">
             @if (role() === 'admin') {
-              <app-notification-container [toasts]="true" />
+              <app-notification-panel />
             }
             <button (click)="logout()"
               class="text-xs px-3 py-1 rounded border opacity-70 hover:opacity-100 transition-opacity"
@@ -133,7 +133,7 @@ export const INVENTORY_NAV: NavItem[] = ADMIN_NAV;
 
 @Component({
   selector: 'app-staff-layout',
-  imports: [RouterLink, RouterLinkActive, OrnateLeaf, NotificationContainer],
+  imports: [RouterLink, RouterLinkActive, OrnateLeaf, NotificationPanel],
   template: `
     <div class="min-h-screen" style="background-color: #F4ECD8">
       <header class="texture-paper border-b" style="background: linear-gradient(135deg, #2C1810 0%, #5C2E0A 100%); border-color: #C4A882; padding: 12px 20px">
@@ -147,7 +147,7 @@ export const INVENTORY_NAV: NavItem[] = ADMIN_NAV;
           </div>
 
           <div class="ml-auto flex items-center gap-4">
-            <app-notification-container [toasts]="true" />
+            <app-notification-panel />
             <button (click)="logout()"
               class="text-xs px-3 py-1 rounded border opacity-70 hover:opacity-100 transition-opacity"
               style="border-color: #C4A882; color: #E8D5B0; font-family: Lato">

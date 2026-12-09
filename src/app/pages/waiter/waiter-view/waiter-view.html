@@ -1,94 +1,79 @@
-<div class="min-h-screen flex flex-col" style="background: #F4ECD8">
+<div class="h-screen w-screen flex flex-col overflow-hidden" style="background: #F4ECD8">
   <!-- Header -->
-  <header class="border-b px-4 sm:px-5 py-3 flex items-center justify-between gap-4"
-    style="background: linear-gradient(135deg, #2C1810 0%, #5C2E0A 100%); border-color: #3D1F0F">
-    <div>
-      <h1 class="text-base font-bold text-white" style="font-family: 'Playfair Display', serif">Kainan Kay Aling Nene</h1>
-      <p class="text-xs opacity-50" style="color: #E8D5B0; letter-spacing: 0.1em">WAITER VIEW</p>
-    </div>
-    <button (click)="logout()"
-      class="text-xs px-3 py-1 rounded border opacity-70 hover:opacity-100 transition-opacity"
-      style="border-color: #C4A882; color: #E8D5B0; font-family: Lato">
-      Log out
-    </button>
+  <header class="px-8 py-4 flex items-center justify-between"
+    style="background: linear-gradient(135deg, #2C1810 0%, #5C2E0A 100%); border-bottom: 3px solid #D4A843">
+    <h1 class="font-bold text-white" style="font-family: 'Playfair Display', serif; font-size: clamp(1.5rem, 2.6vw, 3rem)">
+      Kainan Kay Aling Nene
+    </h1>
+    <p class="font-bold uppercase" style="color: #E8D5B0; font-family: Lato; letter-spacing: 0.2em; font-size: clamp(0.8rem, 1.3vw, 1.5rem)">
+      Order Status
+    </p>
   </header>
 
-  <div class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 flex-1">
+  <div class="flex-1 grid grid-cols-2 min-h-0">
 
-    <!-- Ready banner -->
-    @if (readyItemCount() > 0) {
-      <div class="mb-4 rounded border px-4 py-3 text-sm font-bold"
-        style="background: #4A7C5918; border-color: #4A7C5970; color: #2F6B45; font-family: Lato">
-        🛎 {{ readyItemCount() }} item{{ readyItemCount() === 1 ? '' : 's' }} ready to serve
+    <!-- NOW PREPARING -->
+    <section class="flex flex-col min-h-0" style="border-right: 3px solid #C4A882">
+      <div class="px-8 py-3 text-center" style="background: #8B6914">
+        <h2 class="font-bold uppercase text-white" style="font-family: Lato; letter-spacing: 0.15em; font-size: clamp(1.2rem, 2.4vw, 2.8rem)">
+          Now Preparing
+        </h2>
       </div>
-    }
-
-    <!-- Tabs -->
-    <div class="grid grid-cols-3 gap-2 mb-5">
-      <button type="button" (click)="setTab('ready')"
-        class="rounded border px-3 py-2.5 text-center transition-all"
-        [style.background]="tab() === 'ready' ? '#4A7C5918' : '#FFF8EE'"
-        [style.border-color]="tab() === 'ready' ? '#4A7C59' : '#C4A882'">
-        <p class="text-xl font-bold" style="font-family: 'Playfair Display', serif; color: #2F6B45">{{ readyTickets().length }}</p>
-        <p class="text-[11px] font-bold uppercase tracking-wider" style="color: #2F6B45; font-family: Lato">To Serve</p>
-      </button>
-      <button type="button" (click)="setTab('kitchen')"
-        class="rounded border px-3 py-2.5 text-center transition-all"
-        [style.background]="tab() === 'kitchen' ? '#D4A84318' : '#FFF8EE'"
-        [style.border-color]="tab() === 'kitchen' ? '#8B6914' : '#C4A882'">
-        <p class="text-xl font-bold" style="font-family: 'Playfair Display', serif; color: #8B6914">{{ kitchenTickets().length }}</p>
-        <p class="text-[11px] font-bold uppercase tracking-wider" style="color: #8B6914; font-family: Lato">In Kitchen</p>
-      </button>
-      <button type="button" (click)="setTab('served')"
-        class="rounded border px-3 py-2.5 text-center transition-all"
-        [style.background]="tab() === 'served' ? '#F4ECD8' : '#FFF8EE'"
-        [style.border-color]="tab() === 'served' ? '#7A3B1E' : '#C4A882'">
-        <p class="text-xl font-bold" style="font-family: 'Playfair Display', serif; color: #7A3B1E">{{ servedTickets().length }}</p>
-        <p class="text-[11px] font-bold uppercase tracking-wider" style="color: #7A3B1E; font-family: Lato">Served</p>
-      </button>
-    </div>
-
-    <!-- Tickets -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      @for (t of visible(); track t.id) {
-        <section class="rounded-lg border overflow-hidden shadow-sm" style="background: #FFF8EE; border-color: #C4A882">
-          <div class="px-4 py-3 border-b flex items-center justify-between gap-3" style="background: #F4ECD8; border-color: #E8D5B0">
-            <div class="min-w-0">
-              <p class="text-lg font-bold truncate" style="font-family: 'Playfair Display', serif; color: #2C1810">{{ t.location }}</p>
-              <p class="text-[11px]" style="color: #9B7B5A; font-family: Lato">
-                {{ t.id }} · ordered {{ ticketService.formatClockTime(t.submittedAt) }} · {{ ticketService.elapsedMinutes(t) }} min ago
-              </p>
-            </div>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded border flex-shrink-0"
-              style="border-color: #C4A882; color: #7A3B1E; font-family: Lato">{{ t.source }}</span>
+      <div class="flex-1 p-6 grid grid-cols-1 gap-3 content-start overflow-hidden">
+        @for (t of preparing(); track t.id) {
+          <div class="rounded-lg border-2 px-6 py-3 flex items-center justify-between gap-4"
+            style="background: #FFF8EE; border-color: #C4A882">
+            <p class="font-bold truncate" style="font-family: 'Playfair Display', serif; color: #5C2E0A; font-size: clamp(1.5rem, 3vw, 3.5rem)">
+              {{ t.location }}
+            </p>
+            <p class="font-bold flex-shrink-0" style="font-family: Lato; color: #9B7B5A; font-size: clamp(0.9rem, 1.4vw, 1.6rem)">
+              {{ inKitchenCount(t) }} item{{ inKitchenCount(t) === 1 ? '' : 's' }}
+            </p>
           </div>
+        } @empty {
+          <p class="text-center italic py-16" style="color: #9B7B5A; font-family: 'IM Fell English', serif; font-size: clamp(1.1rem, 1.8vw, 2rem)">
+            No orders in the kitchen.
+          </p>
+        }
+        @if (preparingMore() > 0) {
+          <p class="text-center font-bold" style="color: #8B6914; font-family: Lato; font-size: clamp(1rem, 1.5vw, 1.8rem)">
+            + {{ preparingMore() }} more
+          </p>
+        }
+      </div>
+    </section>
 
-          <ul class="divide-y" style="border-color: #E8D5B0">
-            @for (item of sortedItems(t); track item.ticketItemId) {
-              <li class="px-4 py-2.5 flex items-center justify-between gap-3"
-                [style.opacity]="item.status === 'Served' ? 0.55 : 1">
-                <p class="text-sm font-bold min-w-0" style="color: #2C1810; font-family: Lato">
-                  <span class="font-mono mr-1" style="color: #7A3B1E">{{ item.quantity }}×</span>{{ item.name }}
-                </p>
-                <span class="text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-wide flex-shrink-0"
-                  [style.background]="stageStyle[item.status].bg"
-                  [style.color]="stageStyle[item.status].text"
-                  [style.border]="'1px solid ' + stageStyle[item.status].border">
-                  {{ item.status === 'Ready' ? 'Ready to serve' : item.status }}
-                </span>
-              </li>
-            }
-          </ul>
-        </section>
-      } @empty {
-        <p class="md:col-span-2 text-center text-sm italic py-16" style="color: #9B7B5A; font-family: 'IM Fell English', serif">
-          @switch (tab()) {
-            @case ('ready') { Nothing ready to serve right now. }
-            @case ('kitchen') { No orders in the kitchen. }
-            @default { No served orders yet. }
-          }
-        </p>
-      }
-    </div>
+    <!-- NOW SERVING -->
+    <section class="flex flex-col min-h-0">
+      <div class="px-8 py-3 text-center" style="background: #2F6B45">
+        <h2 class="font-bold uppercase text-white" style="font-family: Lato; letter-spacing: 0.15em; font-size: clamp(1.2rem, 2.4vw, 2.8rem)">
+          Now Serving
+        </h2>
+      </div>
+      <div class="flex-1 p-6 grid grid-cols-1 gap-3 content-start overflow-hidden">
+        @for (t of serving(); track t.id) {
+          <div class="ready-card rounded-lg border-2 px-6 py-3"
+            style="background: #4A7C5918; border-color: #4A7C59">
+            <p class="font-bold truncate" style="font-family: 'Playfair Display', serif; color: #2F6B45; font-size: clamp(1.8rem, 3.6vw, 4.2rem)">
+              {{ t.location }}
+            </p>
+            <p class="truncate" style="font-family: Lato; color: #2C1810; font-size: clamp(0.9rem, 1.3vw, 1.5rem)">
+              @for (item of readyItems(t); track item.ticketItemId; let last = $last) {
+                <span class="font-bold">{{ item.quantity }}× {{ item.name }}</span>{{ last ? '' : ' · ' }}
+              }
+            </p>
+          </div>
+        } @empty {
+          <p class="text-center italic py-16" style="color: #9B7B5A; font-family: 'IM Fell English', serif; font-size: clamp(1.1rem, 1.8vw, 2rem)">
+            Nothing ready to serve right now.
+          </p>
+        }
+        @if (servingMore() > 0) {
+          <p class="text-center font-bold" style="color: #2F6B45; font-family: Lato; font-size: clamp(1rem, 1.5vw, 1.8rem)">
+            + {{ servingMore() }} more
+          </p>
+        }
+      </div>
+    </section>
   </div>
 </div>

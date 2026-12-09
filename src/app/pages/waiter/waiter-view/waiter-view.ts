@@ -1,22 +1,28 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, computed, inject } from '@angular/core';
 import { KitchenTicket, KitchenTicketItem } from '../../../core/models/ticket.model';
 import { KitchenTicketService } from '../../../services/kitchen-ticket.service';
-import { SupabaseService } from '../../../store/supabase.service';
 
-type Tab = 'ready' | 'kitchen' | 'served';
+/** Max cards per column so the board always fits the monitor without scrolling. */
+const MAX_PER_COLUMN = 8;
 
-/** View-only screen for waiters: what is ready to serve, what is still in the kitchen. */
+/**
+ * Display-only board for a monitor: "Now Preparing" on the left,
+ * "Now Serving" (ready to serve) on the right. No buttons, no interaction.
+ */
 @Component({
   selector: 'app-waiter-view',
   templateUrl: './waiter-view.html',
+  styles: [`
+    @keyframes ready-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(74, 124, 89, 0.55); }
+      50%      { box-shadow: 0 0 0 14px rgba(74, 124, 89, 0); }
+    }
+    .ready-card { animation: ready-pulse 2.2s ease-in-out infinite; }
+    :host { cursor: none; user-select: none; }
+  `],
 })
 export class WaiterView {
-  private readonly router = inject(Router);
-  private readonly supabase = inject(SupabaseService);
   readonly ticketService = inject(KitchenTicketService);
-
-  readonly tab = signal<Tab>('ready');
 
   /** Tickets that are not cancelled/voided and still have items. */
   private readonly live = computed(() =>
@@ -25,55 +31,30 @@ export class WaiterView {
       .filter((t) => !t.isVoided && !t.cancellationAcknowledged && this.activeItems(t).length > 0),
   );
 
-  readonly readyTickets = computed(() =>
-    this.live().filter((t) => this.activeItems(t).some((i) => i.status === 'Ready')),
-  );
-  readonly kitchenTickets = computed(() =>
+  private readonly preparingAll = computed(() =>
     this.live().filter((t) => this.activeItems(t).some((i) => i.status === 'Pending' || i.status === 'Preparing')),
   );
-  readonly servedTickets = computed(() =>
-    [...this.live()]
-      .filter((t) => this.activeItems(t).every((i) => i.status === 'Served'))
-      .reverse(),
+  private readonly servingAll = computed(() =>
+    this.live().filter((t) => this.activeItems(t).some((i) => i.status === 'Ready')),
   );
 
-  readonly visible = computed(() => {
-    switch (this.tab()) {
-      case 'ready': return this.readyTickets();
-      case 'kitchen': return this.kitchenTickets();
-      default: return this.servedTickets();
-    }
-  });
-
-  readonly readyItemCount = computed(() =>
-    this.readyTickets().reduce((n, t) => n + this.activeItems(t).filter((i) => i.status === 'Ready').length, 0),
-  );
-
-  readonly stageStyle: Record<string, { bg: string; text: string; border: string }> = {
-    Pending:   { bg: '#F4ECD8', text: '#9B7B5A', border: '#C4A882' },
-    Preparing: { bg: '#D4A84318', text: '#8B6914', border: '#D4A84360' },
-    Ready:     { bg: '#4A7C5918', text: '#2F6B45', border: '#4A7C5970' },
-    Served:    { bg: '#FFF8EE', text: '#B89B78', border: '#E8D5B0' },
-  };
-
-  setTab(tab: Tab) { this.tab.set(tab); }
+  readonly preparing = computed(() => this.preparingAll().slice(0, MAX_PER_COLUMN));
+  readonly serving = computed(() => this.servingAll().slice(0, MAX_PER_COLUMN));
+  readonly preparingMore = computed(() => Math.max(0, this.preparingAll().length - MAX_PER_COLUMN));
+  readonly servingMore = computed(() => Math.max(0, this.servingAll().length - MAX_PER_COLUMN));
 
   activeItems(ticket: KitchenTicket): KitchenTicketItem[] {
     return ticket.items.filter((i) => i.quantity > 0);
   }
 
-  /** In the Ready tab the items to serve come first. */
-  sortedItems(ticket: KitchenTicket): KitchenTicketItem[] {
-    const rank: Record<string, number> = { Ready: 0, Preparing: 1, Pending: 2, Served: 3 };
-    return [...this.activeItems(ticket)].sort((a, b) => rank[a.status] - rank[b.status]);
+  readyItems(ticket: KitchenTicket): KitchenTicketItem[] {
+    return this.activeItems(ticket).filter((i) => i.status === 'Ready');
   }
 
-  async logout() {
-    try {
-      await this.supabase.signOut();
-    } catch (e) {
-      console.error('Sign out failed:', e);
-    }
-    await this.router.navigate(['/login']);
+  /** Number of items of this ticket still being made. */
+  inKitchenCount(ticket: KitchenTicket): number {
+    return this.activeItems(ticket)
+      .filter((i) => i.status === 'Pending' || i.status === 'Preparing')
+      .reduce((n, i) => n + i.quantity, 0);
   }
 }

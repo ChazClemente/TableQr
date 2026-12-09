@@ -111,14 +111,19 @@
               }
             </div>
 
-            <div class="flex items-center gap-2">
-              @if (sel.billStatus !== 'voided') {
+                        <div class="flex items-center gap-2">
+              @if (canRefund()) {
                 <button
                   (click)="openRefundModal()"
                   class="text-xs px-4 py-2 rounded-lg font-bold border-2 transition-all hover:bg-red-50"
                   style="border-color: #C0392B50; color: #C0392B; font-family: Lato;">
                   Refund / Void
                 </button>
+              } @else if (sel.billStatus !== 'voided') {
+                <span class="text-[10px] font-bold px-2 py-1 rounded-full"
+                      style="background:#4A7C5915; color:#4A7C59; font-family: Lato">
+                  {{ hasServedItems() ? 'SERVED · NO REFUND' : 'NOTHING LEFT TO REFUND' }}
+                </span>
               }
               <button
                 (click)="handlePrint()"
@@ -170,14 +175,19 @@
 
         <div class="p-5 space-y-4 max-h-[60vh] overflow-y-auto">
 
-          <!-- Mode toggle -->
+           <!-- Mode toggle -->
           <div class="flex gap-2">
-            <button (click)="refundMode.set('full')" class="flex-1 py-2 text-xs font-bold rounded-lg border-2"
+
+            <!-- (1) Void Whole Order button (replaces your old one) -->
+            <button (click)="refundMode.set('full')"
+              [disabled]="hasServedItems()"
+              class="flex-1 py-2 text-xs font-bold rounded-lg border-2 disabled:opacity-40 disabled:cursor-not-allowed"
               [style.background]="refundMode() === 'full' ? '#C0392B10' : 'transparent'"
               [style.color]="refundMode() === 'full' ? '#C0392B' : '#9B7B5A'"
               [style.border-color]="refundMode() === 'full' ? '#C0392B' : '#C4A882'">
               Void Whole Order
             </button>
+            <!-- Refund Items button (unchanged) -->
             <button (click)="refundMode.set('partial')" class="flex-1 py-2 text-xs font-bold rounded-lg border-2"
               [style.background]="refundMode() === 'partial' ? '#C0392B10' : 'transparent'"
               [style.color]="refundMode() === 'partial' ? '#C0392B' : '#9B7B5A'"
@@ -186,23 +196,35 @@
             </button>
           </div>
 
-          <!-- Item picker (partial only) -->
+          @if (hasServedItems()) {
+            <p class="text-[11px] text-center" style="color: #9B7B5A">
+              Some items were already served, so only unserved items can be refunded.
+            </p>
+          }
+
+            <!-- (3) Item picker (replaces your old @for inside the partial block) -->
           @if (refundMode() === 'partial') {
             <div class="space-y-2">
               @for (item of sel.items; track $index) {
-  @if (remaining(item) > 0) {
-    <div class="flex items-center justify-between text-sm">
-      <span style="color: #2C1810; font-family: Lato">
-        {{ item.name }} (×{{ remaining(item) }})
-      </span>
-      <div class="flex items-center gap-2">
-        <button (click)="changeQty($index, -1, remaining(item))" class="w-7 h-7 rounded border font-bold" style="border-color: #C4A882; color: #7A3B1E">−</button>
-        <span class="w-5 text-center font-bold">{{ refundQty()[$index] ?? 0 }}</span>
-        <button (click)="changeQty($index, 1, remaining(item))" class="w-7 h-7 rounded border font-bold" style="border-color: #C4A882; color: #7A3B1E">+</button>
-      </div>
-    </div>
-  }
-}
+                @if (item.served) {
+                  <div class="flex items-center justify-between text-sm opacity-60">
+                    <span style="color: #2C1810; font-family: Lato">{{ item.name }} (×{{ item.quantity }})</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                          style="background:#4A7C5915; color:#4A7C59">SERVED</span>
+                  </div>
+                } @else if (remaining(item) > 0) {
+                  <div class="flex items-center justify-between text-sm">
+                    <span style="color: #2C1810; font-family: Lato">
+                      {{ item.name }} (×{{ remaining(item) }})
+                    </span>
+                    <div class="flex items-center gap-2">
+                      <button (click)="changeQty($index, -1, remaining(item))" class="w-7 h-7 rounded border font-bold" style="border-color: #C4A882; color: #7A3B1E">−</button>
+                      <span class="w-5 text-center font-bold">{{ refundQty()[$index] ?? 0 }}</span>
+                      <button (click)="changeQty($index, 1, remaining(item))" class="w-7 h-7 rounded border font-bold" style="border-color: #C4A882; color: #7A3B1E">+</button>
+                    </div>
+                  </div>
+                }
+              }
             </div>
           }
 

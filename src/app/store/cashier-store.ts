@@ -20,6 +20,7 @@ export interface BillItem {
   quantity: number;
   orderItemId?: number;
   refundedQty?: number;
+  served?: boolean;
 }
 
 export interface DiscountRecord {
@@ -277,11 +278,15 @@ const PAYMENT_SELECT = `
       order_type,
       subtotal,
       created_at,
-      order_item (
+            order_item (
         order_item_id,
         menu_id,
         quantity,
         item_subtotal,
+        ticket_item (
+          item_status,
+          quantity
+        ),
         menu (
           menu_name,
           menu_category
@@ -293,7 +298,8 @@ const PAYMENT_SELECT = `
 
 @Injectable({ providedIn: 'root' })
 export class CashierStore {
-  private readonly sb = inject(SupabaseService).client;
+  private readonly supabase = inject(SupabaseService);
+private readonly sb = this.supabase.client;
 
   readonly bills = signal<Bill[]>([]);
   readonly transactions = signal<Transaction[]>([]);
@@ -354,6 +360,15 @@ export class CashierStore {
     void this.loadCashMovements();
   }
 
+    // Name of whoever is signed in right now (from profiles.display_name)
+  private async currentStaffName(fallback = 'Cashier'): Promise<string> {
+    try {
+      const profile = await this.supabase.getCurrentStaffProfile();
+      return profile?.name?.trim() || fallback;
+    } catch {
+      return fallback;
+    }
+  }
   // --------------------------------------------------
   // TABLES
   // --------------------------------------------------
@@ -545,25 +560,45 @@ export class CashierStore {
       }
     }
 
-    const items: BillItem[] = (
+        const items: BillItem[] = (
       order?.order_item ?? []
-    ).map((item: any) => ({
-      menuItemId: String(item.menu_id),
-      name: item.menu?.menu_name || 'Unknown Item',
-      category: item.menu?.menu_category || 'Ulam',
+    ).map((item: any) => {
+      const ticketItems = Array.isArray(item.ticket_item)
+        ? item.ticket_item
+        : item.ticket_item
+          ? [item.ticket_item]
+          : [];
 
-      price:
-        item.quantity > 0
-          ? Number(item.item_subtotal) / item.quantity
-          : 0,
+      // ignore cancelled lines (quantity 0), same as the KDS does
+      const active = ticketItems.filter(
+        (t: any) => Number(t.quantity ?? 1) > 0,
+      );
 
-      quantity: item.quantity,
-      orderItemId: item.order_item_id,
+      return {
+        menuItemId: String(item.menu_id),
+        name: item.menu?.menu_name || 'Unknown Item',
+        category: item.menu?.menu_category || 'Ulam',
 
-      refundedQty:
-        refundedByItem.get(item.order_item_id) ?? 0,
-    }));
+        price:
+          item.quantity > 0
+            ? Number(item.item_subtotal) / item.quantity
+            : 0,
 
+        quantity: item.quantity,
+        orderItemId: item.order_item_id,
+
+        // served = the kitchen marked it "Served" on the KDS
+        served:
+          active.length > 0 &&
+          active.every(
+            (t: any) =>
+              String(t.item_status).toLowerCase() === 'served',
+          ),
+
+        refundedQty:
+          refundedByItem.get(item.order_item_id) ?? 0,
+      };
+    });
     const subtotal = Number(order?.subtotal ?? 0);
     const discountAmount = Number(
       bill?.discount_amount ?? 0,
@@ -628,7 +663,7 @@ export class CashierStore {
 
       paymentMethod,
       settledAt,
-      cashier: 'Cashier 1',
+            cashier: row.cashier_name || 'Cashier',
 
       billStatus: bill?.bill_status,
 
@@ -851,11 +886,11 @@ export class CashierStore {
     }
   }
 
-  async addCashMovement(
+    async addCashMovement(
     type: 'in' | 'out',
     amount: number,
     reason: string,
-    cashier = 'Cashier 1',
+    cashier?: string,
   ): Promise<void> {
     const date = manilaToday();
     const cleanReason = reason.trim();
@@ -895,7 +930,7 @@ export class CashierStore {
         type,
         amount,
         reason: cleanReason,
-        cashier,
+                cashier: cashier ?? (await this.currentStaffName()),
       });
 
     if (error) throw error;
@@ -1089,11 +1124,14 @@ export class CashierStore {
       .limit(1)
       .maybeSingle();
 
+        const cashierName = await this.currentStaffName();
+
     const paymentFields = {
       bill_id: actualBillId,
       payment_method: paymentMethod,
       payment_status: 'completed',
       paid_at: now,
+      cashier_name: cashierName,
     };
 
     const { data: payment, error } = pending
@@ -1125,7 +1163,7 @@ export class CashierStore {
       change: Math.max(0, amountTendered - bill.total),
       paymentMethod,
       settledAt: new Date(now),
-      cashier: 'Cashier 1',
+            cashier: cashierName,
     };
 
     this.transactions.update(
@@ -1143,6 +1181,8 @@ export class CashierStore {
 
     return tx;
   }
+
+  
 
   // --------------------------------------------------
   // VOID BILL
@@ -1198,6 +1238,7 @@ export class CashierStore {
 
     await this.loadTransactions();
   }
+
 
   // --------------------------------------------------
   // APPLY DISCOUNT
@@ -1267,7 +1308,7 @@ export class CashierStore {
         amount: discountAmount,
         customer_name: input.customerName ?? null,
         id_number: input.idNumber ?? null,
-        applied_by: input.appliedBy ?? 'Cashier 1',
+                applied_by: input.appliedBy ?? (await this.currentStaffName()),
       });
 
     await this.loadOpenBills();
@@ -1278,9 +1319,9 @@ export class CashierStore {
   // REMOVE DISCOUNT
   // --------------------------------------------------
 
-  async removeDiscount(
+    async removeDiscount(
     billId: string,
-    removedBy = 'Cashier 1',
+    removedBy?: string,
   ): Promise<void> {
     const { data: billData, error: billError } = await this.sb
       .from('bill')
@@ -1320,7 +1361,7 @@ export class CashierStore {
         label: 'Discount Removed',
         percent: 0,
         amount: 0,
-        applied_by: removedBy,
+                applied_by: removedBy ?? (await this.currentStaffName()),
       });
 
     await this.loadOpenBills();
@@ -1506,11 +1547,11 @@ export class CashierStore {
     closedBy?: string,
   ): Promise<DayClosing>;
 
-  async closeDay(
+    async closeDay(
     actualCash: number,
     notesOrClosedBy?: string,
     denominations?: Record<number, number>,
-    closedBy = 'Cashier 1',
+    closedBy?: string,
   ): Promise<DayClosing> {
     if (
       !Number.isFinite(actualCash) ||
@@ -1533,9 +1574,9 @@ export class CashierStore {
       ? (notesOrClosedBy ?? '').trim()
       : '';
 
-    const cashier = denominations
-      ? closedBy
-      : notesOrClosedBy ?? closedBy;
+        const cashier =
+      (denominations ? closedBy : notesOrClosedBy) ||
+      (await this.currentStaffName());
 
     // Check the database before processing the closing.
     const { data: existingClosing, error: checkError } =

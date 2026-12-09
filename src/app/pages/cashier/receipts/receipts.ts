@@ -124,12 +124,23 @@ constructor() {
   }
 
     // ─── REFUND ACTIONS ───
-  remaining(item: BillItem) {
+    remaining(item: BillItem) {
+    if (item.served) return 0;   // served items can't be refunded
     return item.quantity - (item.refundedQty ?? 0);
   }
 
+  hasServedItems = computed(() =>
+    !!this.selected()?.items.some(i => i.served),
+  );
+
+  canRefund = computed(() => {
+    const sel = this.selected();
+    if (!sel || sel.billStatus === 'voided') return false;
+    return sel.items.some(i => this.remaining(i) > 0);
+  });
+
   openRefundModal() {
-    this.refundMode.set('full');
+      this.refundMode.set(this.hasServedItems() ? 'partial' : 'full');
     this.refundQty.set({});
     this.refundReason.set('');
     this.refundPin.set('');
@@ -150,6 +161,14 @@ constructor() {
   async confirmRefund() {
     const sel = this.selected();
     if (!sel) return;
+    if (this.refundMode() === 'full' && this.hasServedItems()) {
+      this.refundError.set('Some items were already served, so the whole order can’t be voided.');
+      return;
+    }
+    if (sel.items.some((i, idx) => i.served && (this.refundQty()[idx] ?? 0) > 0)) {
+      this.refundError.set('Served items can’t be refunded.');
+      return;
+    }
 
     if (this.refundPin() !== '1234') {
       this.refundError.set('Incorrect Manager PIN.');

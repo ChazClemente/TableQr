@@ -1,55 +1,69 @@
 <main class="availability-app">
-  
-
   <section class="workspace">
     <header class="page-heading">
-      
       <h1>Menu List & Availability</h1>
-      <div class="unavailable-summary" role="status"><span>⚠</span><b>{{ summary().unavailable }} {{ summary().unavailable === 1 ? 'item' : 'items' }} unavailable</b></div>
-      <div class="sync-banner"><span class="sync-dot"></span><b>Auto-sync active</b><span>— Synced from Ingredient Master. Stock updates automatically change menu availability.</span></div>
-    </header>
+      <p class="intro-copy">Servings left shows how many portions the current ingredient stock can still make.</p>
+     </header>
+
+    <section class="stat-row" aria-label="Filter by stock level">
+      <button type="button" class="stat-card" [class.selected]="levelFilter() === 'all'" (click)="setLevel('all')"><small>ALL DISHES</small><b>{{ counts().all }}</b></button>
+      <button type="button" class="stat-card" data-level="ok" [class.selected]="levelFilter() === 'ok'" (click)="setLevel('ok')"><small>IN STOCK</small><b>{{ counts().ok }}</b></button>
+      <button type="button" class="stat-card" data-level="low" [class.selected]="levelFilter() === 'low'" (click)="setLevel('low')"><small>LOW (≤ {{ lowServings }} SERVINGS)</small><b>{{ counts().low }}</b></button>
+      <button type="button" class="stat-card" data-level="out" [class.selected]="levelFilter() === 'out'" (click)="setLevel('out')"><small>OUT OF STOCK</small><b>{{ counts().out }}</b></button>
+    </section>
+
+   
 
     <section class="catalog" aria-label="Menu stock availability">
       <div class="catalog-controls">
         <label class="search-box"><span aria-hidden="true">⌕</span><input type="search" placeholder="Search dishes..." [value]="searchQuery()" (input)="setSearch($event)" aria-label="Search dishes"></label>
-        <span class="readonly-note">READ-ONLY STATUS</span>
+        <label class="sort-box">Sort
+          <select [value]="sortMode()" (change)="setSort($event)">
+            <option value="low">Fewest servings first</option>
+            <option value="high">Most servings first</option>
+            <option value="name">Name A–Z</option>
+          </select>
+        </label>
       </div>
       <nav class="category-tabs" aria-label="Filter dishes by category">
         @for (option of categoryOptions(); track option) {
           <button type="button" [class.selected]="categoryFilter() === option" (click)="setCategory(option)">
             <span class="category-icon">{{ categoryIcon(option) }}</span>{{ option }}
-            @if (option === 'All') { <span class="category-count">{{ summary().unavailable }}</span> }
           </button>
         }
       </nav>
 
       <div class="dish-grid">
         @for (dish of visibleDishes(); track dish.id) {
-          <article class="dish-card" [class.dish-unavailable]="!dish.isAvailable">
-            <div class="dish-art" [class.art-unavailable]="!dish.isAvailable">
-  @if (!failedImages().has(dish.id)) {
-    <img class="dish-img" [src]="imageFor(dish)" [alt]="dish.name" (error)="imageFailed(dish.id)">
-  } @else {
-    <span aria-hidden="true">{{ categoryIcon(dish.category) }}</span>
-  }
-</div>
-            <div class="dish-info">
-              <div class="dish-main"><h2>{{ dish.name }}</h2><span class="status-badge" [class.badge-out]="!dish.isAvailable">{{ dish.isAvailable ? 'AVAILABLE' : 'OUT OF STOCK' }}</span></div>
-              <div class="dish-meta"><span>{{ categoryIcon(dish.category) }}</span>{{ dish.category }}</div>
-              @if (!dish.isAvailable) { <p class="critical-note">{{ dish.blockingIngredients.length ? dish.blockingIngredients[0].name + ' critical' : 'Marked out of stock' }}</p> }
-            </div>
-            <div class="dish-details" [class.details-out]="!dish.isAvailable">
-              @for (b of dish.blockingIngredients; track b.ingredientId) {
-                <span>{{ b.name }}: {{ b.stock }}/{{ b.required }} {{ availability.ingredientFor(b.ingredientId)?.unit }}</span>
+          <article class="dish-card" [attr.data-level]="dish.level">
+            <div class="dish-art" [class.art-unavailable]="dish.level === 'out'">
+              @if (!failedImages().has(dish.id)) {
+                <img class="dish-img" [src]="imageFor(dish)" [alt]="dish.name" (error)="imageFailed(dish.id)">
+              } @else {
+                <span aria-hidden="true">{{ categoryIcon(dish.category) }}</span>
               }
-              @if (dish.isAvailable) { <span>Recipe-linked · auto-synced</span> }
+            </div>
+            <div class="dish-info">
+              <div class="dish-main"><h2>{{ dish.name }}</h2><span class="status-badge" [attr.data-level]="dish.level">{{ levelLabel(dish.level) }}</span></div>
+              <div class="dish-meta">{{ categoryIcon(dish.category) }} {{ dish.category }} · ₱{{ dish.price.toLocaleString() }}</div>
+              @if (dish.servings === null) {
+                <p class="serv-text">No recipe linked</p>
+              } @else {
+                <div class="serv-row"><b class="serv-num">{{ dish.servings }}</b><span>{{ dish.servings === 1 ? 'serving' : 'servings' }} left</span></div>
+                <div class="serv-bar"><i [style.width.%]="barWidth(dish.servings)"></i></div>
+                @if (dish.limiting) {
+                  <p class="limit-note">Limited by {{ dish.limiting.name }}: {{ dish.limiting.stock }} {{ dish.limiting.unit }}</p>
+                }
+              }
+              @if (dish.level === 'out' && dish.servings !== 0 && !dish.blockingIngredients.length) {
+                <p class="limit-note">Marked out of stock manually</p>
+              }
             </div>
           </article>
         } @empty {
-          <p class="empty-state">No dishes match your search or category.</p>
+          <p class="empty-state">No dishes match your search or filters.</p>
         }
       </div>
     </section>
-
   </section>
 </main>

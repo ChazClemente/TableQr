@@ -1,45 +1,47 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { SupabaseService } from '../store/supabase.service'; // <-- fix the path
+import { SupabaseService } from '../store/supabase.service';
 import {
   Module9AvailabilityEvent, Module9Ingredient, Module9MenuItem, Module9MenuStatus,
 } from '../core/models/module9.model';
 
+export const LOW_SERVINGS = 5; // hanggang ilang servings ang tawag na "low stock"
+
+/**
+ * Pinagmulan ng datos: ang table na `ingredients` (parehong ginagamit ng Inventory page)
+ * at ang `get_menu_max_servings()` (parehong ginagamit ng customer menu),
+ * kaya iisa ang numero sa buong app.
+ */
 @Injectable({ providedIn: 'root' })
 export class Module9AvailabilityService {
   private readonly db = inject(SupabaseService).client;
   private readonly destroyRef = inject(DestroyRef);
   private reloadTimer = 0;
 
-  readonly recipeSource = 'Module 17';
-  readonly stockSource = 'Module 18';
-
   private readonly menuCatalog = signal<Module9MenuItem[]>([]);
   private readonly ingredientStock = signal<Module9Ingredient[]>([]);
+  private readonly serverServings = signal<Map<number, number | null> | null>(null);
   private readonly availabilityEventState = signal<Module9AvailabilityEvent[]>([]);
 
   readonly ingredients = computed(() => this.ingredientStock());
-  readonly stockSignals = computed(() =>
-    [...this.ingredientStock()].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()),
-  );
   readonly availabilityEvents = computed(() => this.availabilityEventState());
   readonly menuStatuses = computed<Module9MenuStatus[]>(() =>
-    this.menuCatalog().map((item) => this.evaluateItem(item, this.ingredientStock())),
+    this.menuCatalog().map((item) =>
+      this.evaluateItem(item, this.ingredientStock(), this.serverServings()),
+    ),
   );
   readonly summary = computed(() => {
     const statuses = this.menuStatuses();
-    const today = new Date().toDateString();
     return {
       menuItems: statuses.length,
       available: statuses.filter((i) => i.isAvailable).length,
       unavailable: statuses.filter((i) => !i.isAvailable).length,
       lowStockIngredients: this.ingredientStock().filter((i) => i.currentStock <= i.lowStockThreshold).length,
-      eventsToday: this.availabilityEventState().filter((e) => e.eventTime.toDateString() === today).length,
     };
   });
 
   constructor() {
     const channel = this.db.channel('module9-live');
-    for (const table of ['stock_signal', 'availability_event', 'menu']) {
+    for (const table of ['ingredients', 'availability_event', 'menu', 'ticket']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => this.scheduleReload());
     }
     channel.subscribe();
@@ -56,21 +58,23 @@ export class Module9AvailabilityService {
   }
 
   private async load(): Promise<void> {
-    const [menu, recipes, ingredients, signals, events] = await Promise.all([
+    const [menu, recipes, ingredients, servings, events] = await Promise.all([
       this.db.from('menu').select('menu_id, menu_name, menu_category, price, image_url, stock_status').order('menu_id'),
       this.db.from('recipe_item').select('menu_id, ingredient_id, required_quantity'),
-      this.db.from('ingredient').select('ingredient_id, name, unit'),
-      this.db.from('stock_signal').select('ingredient_id, current_stock, threshold, updated_at'),
+      this.db.from('ingredients').select('id, name, uom, current_stock, safety_stock'),
+      this.db.rpc('get_menu_max_servings'),
       this.db.from('availability_event').select('*').order('event_time', { ascending: false }).limit(100),
     ]);
-    const err = menu.error ?? recipes.error ?? ingredients.error ?? signals.error ?? events.error;
-    if (err) { console.error('Module 9 load failed', err); return; }
+    const err = menu.error ?? recipes.error ?? ingredients.error ?? events.error;
+    if (err) { console.error('Menu availability load failed', err); return; }
 
-    const recipeByMenu = new Map<number, { ingredientId: number; requiredQuantity: number }[]>();
+    // recipe_item.menu_id at ingredient_id ay text sa database, kaya String() ang key
+    const recipeByMenu = new Map<string, { ingredientId: string; requiredQuantity: number }[]>();
     for (const r of (recipes.data ?? []) as any[]) {
-      recipeByMenu.set(r.menu_id, [
-        ...(recipeByMenu.get(r.menu_id) ?? []),
-        { ingredientId: r.ingredient_id, requiredQuantity: Number(r.required_quantity) },
+      const key = String(r.menu_id);
+      recipeByMenu.set(key, [
+        ...(recipeByMenu.get(key) ?? []),
+        { ingredientId: String(r.ingredient_id), requiredQuantity: Number(r.required_quantity) },
       ]);
     }
     const menuItems: Module9MenuItem[] = (menu.data ?? []).map((m: any) => ({
@@ -80,24 +84,29 @@ export class Module9AvailabilityService {
       price: Number(m.price),
       imageUrl: m.image_url ?? undefined,
       stockStatus: m.stock_status ?? 'available',
-      recipe: recipeByMenu.get(m.menu_id) ?? [],
+      recipe: recipeByMenu.get(String(m.menu_id)) ?? [],
     }));
 
-    const ingInfo = new Map<number, { name: string; unit: string }>(
-      (ingredients.data ?? []).map((i: any) => [i.ingredient_id, { name: i.name, unit: i.unit ?? '' }]),
-    );
-    const stock: Module9Ingredient[] = (signals.data ?? []).flatMap((s: any) => {
-      const info = ingInfo.get(s.ingredient_id);
-      if (!info) return [];
-      return [{
-        id: s.ingredient_id,
-        name: info.name,
-        unit: info.unit,
-        currentStock: Number(s.current_stock),
-        lowStockThreshold: Number(s.threshold),
-        updatedAt: new Date(s.updated_at ?? Date.now()),
-      }];
-    });
+    const now = new Date();
+    const stock: Module9Ingredient[] = (ingredients.data ?? []).map((i: any) => ({
+      id: String(i.id),
+      name: i.name,
+      unit: i.uom ?? '',
+      currentStock: Number(i.current_stock),
+      lowStockThreshold: Number(i.safety_stock),
+      updatedAt: now,
+    }));
+
+    if (servings.error) {
+      console.error('get_menu_max_servings failed, computing locally', servings.error);
+      this.serverServings.set(null);
+    } else {
+      this.serverServings.set(new Map(
+        ((servings.data ?? []) as any[]).map((r) => [
+          Number(r.menu_id), r.max_servings == null ? null : Number(r.max_servings),
+        ]),
+      ));
+    }
 
     const menuName = new Map(menuItems.map((m) => [m.id, m.name]));
     this.menuCatalog.set(menuItems);
@@ -106,45 +115,51 @@ export class Module9AvailabilityService {
       id: e.event_id,
       menuItemId: e.menu_id,
       menuItemName: menuName.get(e.menu_id) ?? 'Item #' + e.menu_id,
-      ingredientId: e.ingredient_id,
-      ingredientName: ingInfo.get(e.ingredient_id)?.name ?? '-',
+      ingredientId: null,
+      ingredientName: '-',
       eventType: e.event_type,
       eventTime: new Date(e.event_time),
     })));
   }
 
-  private evaluateItem(item: Module9MenuItem, ingredients: Module9Ingredient[]): Module9MenuStatus {
+  private evaluateItem(
+    item: Module9MenuItem,
+    ingredients: Module9Ingredient[],
+    serverServings: Map<number, number | null> | null,
+  ): Module9MenuStatus {
     const blockers = item.recipe.flatMap((part) => {
       const ing = ingredients.find((i) => i.id === part.ingredientId);
       if (!ing || ing.currentStock >= part.requiredQuantity) return [];
       return [{ ingredientId: ing.id, name: ing.name, stock: ing.currentStock, required: part.requiredQuantity }];
     });
-       const manualOut = (item as unknown as { stockStatus?: string }).stockStatus === 'out_of_stock';
-    return { ...item, isAvailable: blockers.length === 0 && !manualOut, blockingIngredients: blockers };
+    const manualOut = (item as unknown as { stockStatus?: string }).stockStatus === 'out_of_stock';
+
+    // sangkap na pinakamabilis maubos (para sa "Limited by ...")
+    let local: number | null = null;
+    let limiting: Module9MenuStatus['limiting'];
+    for (const part of item.recipe) {
+      const ing = ingredients.find((i) => i.id === part.ingredientId);
+      if (!ing || part.requiredQuantity <= 0) continue;
+      const portions = Math.floor(ing.currentStock / part.requiredQuantity);
+      if (local === null || portions < local) {
+        local = portions;
+        limiting = { name: ing.name, stock: ing.currentStock, unit: ing.unit };
+      }
+    }
+    // ang bilang na ginagamit din ng customer menu (kasama ang naka-reserve na stock)
+    const servings = serverServings?.has(item.id) ? serverServings.get(item.id)! : local;
+
+    const isAvailable = blockers.length === 0 && !manualOut;
+    const level = !isAvailable || servings === 0 ? 'out'
+      : servings !== null && servings <= LOW_SERVINGS ? 'low' : 'ok';
+    return { ...item, isAvailable, blockingIngredients: blockers, servings, level, limiting };
   }
 
-  // Stand-in for Module 18: updates stock_signal; the trigger handles the menu and events
-  receiveStockSignal(ingredientId: number, newStock: number): void {
-    const ing = this.ingredientStock().find((i) => i.id === ingredientId);
-    if (!ing) return;
-    const stock = Math.max(0, Math.floor(Number.isFinite(newStock) ? newStock : 0));
-    const now = new Date();
-    this.ingredientStock.update((list) =>
-      list.map((i) => (i.id === ingredientId ? { ...i, currentStock: stock, updatedAt: now } : i)),
-    );
-    void this.db.from('stock_signal')
-      .upsert({ ingredient_id: ingredientId, current_stock: stock, threshold: ing.lowStockThreshold, updated_at: now.toISOString() },
-              { onConflict: 'ingredient_id' })
-      .then(({ error }) => {
-        if (error) { console.error('receiveStockSignal failed', error); void this.load(); }
-      });
-  }
-
-  ingredientFor(id: number | null): Module9Ingredient | undefined {
+  ingredientFor(id: string | null): Module9Ingredient | undefined {
     return this.ingredientStock().find((i) => i.id === id);
   }
 
-  dependentDishNames(ingredientId: number): string[] {
+  dependentDishNames(ingredientId: string): string[] {
     return this.menuCatalog()
       .filter((item) => item.recipe.some((p) => p.ingredientId === ingredientId))
       .map((item) => item.name);

@@ -11,6 +11,9 @@ export class MenuService {
     /** Max servings the kitchen can still make per menu item (key = menu id). Missing/null = no known limit. */
   readonly maxServings = signal<Record<string, number | null>>({});
 
+  /** Bilang ng naorder kada ulam nitong nakaraang 30 araw (key = menu id). Para sa ranking ng substitute. */
+  readonly sales = signal<Record<string, number>>({});
+
   private channel: RealtimeChannel | null = null;
   private syncTimer = 0;
 
@@ -43,6 +46,15 @@ export class MenuService {
     );
     this.loading.set(false);
     void this.loadStock();
+    void this.loadSales();
+  }
+
+  async loadSales(): Promise<void> {
+    const { data, error } = await supabase.rpc('get_menu_sales');
+    if (error || !data) return; // walang sales data: popular flag at presyo na lang ang gagamitin
+    const next: Record<string, number> = {};
+    for (const r of data as any[]) next[String(r.menu_id)] = Number(r.qty_sold);
+    this.sales.set(next);
   }
     async loadStock(): Promise<void> {
     const { data, error } = await supabase.rpc('get_menu_max_servings');

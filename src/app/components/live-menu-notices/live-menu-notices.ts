@@ -85,7 +85,7 @@ export class LiveMenuNotices {
       if (before === undefined || before === item.available) continue;
 
       if (before && !item.available) {
-        const sub = pickSubstitute(item, items, this.substitution.rules());
+        const sub = pickSubstitute(item, items, this.substitution.rules(), this.menu.sales(), this.menu.maxServings());
         const cartNote = inCart.has(item.id) ? " It's in your cart, so please remove it before ordering." : '';
         this.push({
           kind: 'out',

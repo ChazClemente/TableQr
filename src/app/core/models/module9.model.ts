@@ -1,5 +1,5 @@
 export interface Module9Ingredient {
-  id: number;
+  id: string;
   name: string;
   currentStock: number;
   unit: string;
@@ -8,7 +8,7 @@ export interface Module9Ingredient {
 }
 
 export interface Module9RecipeIngredient {
-  ingredientId: number;
+  ingredientId: string;
   requiredQuantity: number;
 }
 
@@ -20,16 +20,22 @@ export interface Module9MenuItem {
   recipe: Module9RecipeIngredient[];
 }
 
+export type Module9StockLevel = 'ok' | 'low' | 'out';
+
 export interface Module9MenuStatus extends Module9MenuItem {
   isAvailable: boolean;
-  blockingIngredients: { ingredientId: number; name: string; stock: number; required: number }[];
+  /** Portions the current ingredient stock can still make. null = no recipe linked. */
+  servings: number | null;
+  level: Module9StockLevel;
+  limiting?: { name: string; stock: number; unit: string };
+  blockingIngredients: { ingredientId: string; name: string; stock: number; required: number }[];
 }
 
 export interface Module9AvailabilityEvent {
   id: number;
   menuItemId: number;
   menuItemName: string;
-  ingredientId: number | null;
+  ingredientId: string | null;
   ingredientName: string;
   eventType: 'suppressed' | 'restored';
   eventTime: Date;

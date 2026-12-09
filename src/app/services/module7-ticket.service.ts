@@ -4,6 +4,7 @@ import {
   Module7CategoryBenchmark,
   Module7ComplianceLog,
   Module7FireRecommendation,
+  Module7TicketItem,
 } from '../core/models/module7-ticket.model';
 import { SupabaseService } from '../store/supabase.service';
 
@@ -18,7 +19,8 @@ interface BillRow {
 }
 
 const DEFAULT_PREP_MINUTES = 15;
-const FOLLOW_TOLERANCE_MINUTES = 2;
+const FOLLOW_TOLERANCE_MINUTES = 5;
+const MIN_LEARNED_SAMPLES = 10; // kulang pa ang data kapag mas mababa dito, benchmark muna
 const SETTLED_BILL_STATUSES = ['paid', 'partially_refunded', 'voided'];
 const NON_COOKED_CATEGORIES = new Set(['BEVERAGES', 'INUMIN']);
 const MAX_TICKET_AGE_MINUTES = 120;
@@ -43,6 +45,23 @@ export class Module7TicketService {
   >({});
   private readonly complianceLogState = signal<Module7ComplianceLog[]>([]);
   private readonly benchmarksState = signal<Module7CategoryBenchmark[]>([]);
+  private readonly learnedState = signal<Record<number, { minutes: number; samples: number }>>({});
+
+  /** Prep time ng isang ulam: learned (galing sa totoong luto) kung sapat ang samples, kung hindi ay benchmark. */
+  private prepFor(item: Module7TicketItem) {
+    const bm = this.benchmarksState().find((b) => b.category === item.category)?.prepMinutes;
+    const benchmark = bm ?? DEFAULT_PREP_MINUTES;
+    const learned = item.menuId != null ? this.learnedState()[item.menuId] : undefined;
+    if (learned && learned.samples >= MIN_LEARNED_SAMPLES) {
+      return { minutes: learned.minutes, source: 'learned' as const, samples: learned.samples, benchmark };
+    }
+    return {
+      minutes: benchmark,
+      source: (bm != null ? 'benchmark' : 'default') as 'benchmark' | 'default',
+      samples: learned?.samples ?? 0,
+      benchmark,
+    };
+  }
   private readonly rawTicketsState = signal<Module7ActiveTicket[]>([]);
   private reloadTimer: number | undefined;
   private loadVersion = 0;
@@ -81,7 +100,6 @@ export class Module7TicketService {
   });
 
   readonly activeTickets = computed<Module7ActiveTicket[]>(() => {
-    const benchmarks = this.benchmarksState();
     const cooking = this.cookingByTicket();
     const total = this.stationLoad();
 
@@ -92,11 +110,7 @@ export class Module7TicketService {
 
         const longest = Math.max(
           0,
-          ...remainingItems.map(
-            (item) =>
-              benchmarks.find((benchmark) => benchmark.category === item.category)
-                ?.prepMinutes ?? DEFAULT_PREP_MINUTES,
-          ),
+          ...remainingItems.map((item) => this.prepFor(item).minutes),
         );
         const otherLoad = total - (cooking.get(ticket.id) ?? 0);
 
@@ -129,15 +143,13 @@ export class Module7TicketService {
     const ticket = this.selectedTicket();
     if (!ticket || ticket.isVoided) return [];
 
-    const benchmarks = this.benchmarksState();
     const started = this.startedItemsState();
 
     const ranked = ticket.items
       .filter((item) => item.quantity > 0)
       .map((item) => {
-        const prepMinutes =
-          benchmarks.find((benchmark) => benchmark.category === item.category)
-            ?.prepMinutes ?? DEFAULT_PREP_MINUTES;
+        const prep = this.prepFor(item);
+        const prepMinutes = prep.minutes;
         const start = started[`${ticket.id}:${item.id}`];
 
         return {
@@ -147,6 +159,9 @@ export class Module7TicketService {
           category: item.category,
           quantity: item.quantity,
           prepMinutes,
+          prepSource: prep.source,
+          benchmarkMinutes: prep.benchmark,
+          samples: prep.samples,
           targetServeAt: ticket.targetServeAt,
           recommendedStartAt: new Date(
             ticket.targetServeAt.getTime() - prepMinutes * 60_000,
@@ -208,7 +223,7 @@ export class Module7TicketService {
   private async load(): Promise<void> {
     const loadVersion = ++this.loadVersion;
 
-    const [bm, tk, fr] = await Promise.all([
+    const [bm, tk, fr, ps] = await Promise.all([
       this.db.from('category_benchmark').select('category_name, benchmark_max_minutes'),
       this.db
         .from('ticket')
@@ -226,6 +241,7 @@ export class Module7TicketService {
           ticket_item (
             ticket_item_id,
             order_item_id,
+            menu_id,
             quantity,
             menu ( menu_name, menu_category )
           )
@@ -244,6 +260,7 @@ export class Module7TicketService {
         .not('actual_start_time', 'is', null)
         .order('actual_start_time', { ascending: false })
         .limit(100),
+      this.db.from('item_prep_stats').select('menu_id, samples, median_min'),
     ]);
 
     if (loadVersion !== this.loadVersion) return;
@@ -262,6 +279,19 @@ export class Module7TicketService {
           prepMinutes: row.benchmark_max_minutes,
         })),
       );
+    }
+
+    if (ps.error) {
+      console.error('Could not load learned prep times', ps.error); // benchmark lang muna
+    } else {
+      const learned: Record<number, { minutes: number; samples: number }> = {};
+      for (const r of ps.data ?? []) {
+        learned[Number((r as any).menu_id)] = {
+          minutes: Number((r as any).median_min),
+          samples: Number((r as any).samples),
+        };
+      }
+      this.learnedState.set(learned);
     }
 
     this.rawTicketsState.set(
@@ -304,6 +334,7 @@ export class Module7TicketService {
 
             return [{
               id: String(ticketItem.ticket_item_id),
+              menuId: ticketItem.menu_id,
               name: menu?.menu_name ?? 'Unknown item',
               category,
               quantity: isVoided ? 0 : originalQuantity - refundedQuantity,
@@ -383,8 +414,8 @@ export class Module7TicketService {
     const key = `${current.ticketId}:${current.itemId}`;
     const actualStartAt = new Date();
     const followed =
-      Math.abs(actualStartAt.getTime() - current.recommendedStartAt.getTime()) <=
-      FOLLOW_TOLERANCE_MINUTES * 60_000;
+    actualStartAt.getTime() - current.recommendedStartAt.getTime() <=
+    FOLLOW_TOLERANCE_MINUTES * 60_000;
     const temporaryLogId = `${key}:${actualStartAt.getTime()}`;
 
     this.startedItemsState.update((items) => ({

@@ -92,16 +92,16 @@ export class Menu {
     const menuItems = new Map(this.menu.items().map((item: MenuItem) => [String(item.id), item]));
     const out = new Map<string, { item: MenuItem; suggestionId: number }[]>();
     for (const unavailable of this.menu.items().filter((item: MenuItem) => !item.available)) {
-      const ranked = this.substitution.suggestionsFor(Number(unavailable.id)).slice(0, 1).flatMap((suggestion) => {
-        const item = menuItems.get(String(suggestion.menuItem.id));
-        return item?.available ? [{ item, suggestionId: suggestion.suggestionId }] : [];
-      });
-      // Live fallback: no ranked row in the database yet, so suggest one right away.
-      if (!ranked.length) {
-        const fallback = pickSubstitute(unavailable, this.menu.items(), this.substitution.rules());
-        if (fallback) ranked.push({ item: fallback, suggestionId: 0 });
-      }
-      if (ranked.length) out.set(String(unavailable.id), ranked);
+      // Awtomatiko: pinakamabenta sa category na available pa. Kapag ubos si rank 1, si rank 2 na.
+      const best = pickSubstitute(
+        unavailable, this.menu.items(), this.substitution.rules(), this.menu.sales(), this.menu.maxServings(),
+      );
+      if (!best) continue;
+      // kung may naka-log na suggestion row para sa parehong ulam, doon itatala kung tinanggap
+      const row = this.substitution.log().find(
+        (l) => l.unavailableMenuItemId === Number(unavailable.id) && String(l.suggestedMenuItemId) === best.id,
+      );
+      out.set(String(unavailable.id), [{ item: menuItems.get(best.id) ?? best, suggestionId: row?.id ?? 0 }]);
     }
     return out;
   });

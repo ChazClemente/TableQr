@@ -1,5 +1,6 @@
 export interface Module7TicketItem {
   id: string;
+  menuId?: number;
   name: string;
   category: string;
   quantity: number;
@@ -28,6 +29,9 @@ export interface Module7FireRecommendation {
   category: string;
   quantity: number;
   prepMinutes: number;
+  prepSource: 'learned' | 'benchmark' | 'default';
+  benchmarkMinutes: number;
+  samples: number;
   targetServeAt: Date;
   recommendedStartAt: Date;
   rank: number;

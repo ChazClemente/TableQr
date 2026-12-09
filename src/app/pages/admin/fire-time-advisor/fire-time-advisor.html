@@ -4,7 +4,6 @@
   <section class="dashboard">
     <div class="welcome-row">
       <div><p class="eyebrow">KITCHEN OPERATIONS</p><h2>Cooking Time Recommendations</h2><p class="welcome-copy">Coordinate multi-item orders so every dish is ready around the same serve time.</p></div>
-      <div class="calculation-status"><span class="status-check">✓</span><span><b>Sequence calculated</b><small>{{ formatTime(ticketService.lastCalculated()) }} · {{ ticketService.recalculationCount() }} calculations</small></span></div>
     </div>
 
     <section class="metric-row" aria-label="Advisor metrics">
@@ -79,7 +78,9 @@
           <div class="sequence-list">
             <article *ngFor="let item of recommendations()" class="sequence-item" [class.next-up]="!item.actualStartAt && item.rank === nextRank()" [class.item-started]="item.actualStartAt">
               <span class="rank-number">{{ item.rank }}</span>
-              <div class="dish-info"><b>{{ item.itemName }} <span class="dish-quantity">×{{ item.quantity }}</span></b><small>{{ item.category }} · {{ item.prepMinutes }} min prep</small></div>
+              <div class="dish-info"><b>{{ item.itemName }} <span class="dish-quantity">×{{ item.quantity }}</span></b><small>{{ item.category }} · {{ item.prepMinutes }} min prep
+                <ng-container *ngIf="item.prepSource === 'learned'"> · Benchmark {{ item.benchmarkMinutes }} → Learned {{ item.prepMinutes }} min (n={{ item.samples }})</ng-container>
+                <ng-container *ngIf="item.prepSource !== 'learned'"> · {{ item.prepSource === 'benchmark' ? 'Benchmark' : 'Default' }} (n={{ item.samples }} / {{ 10 }} needed)</ng-container></small></div>
               <div class="fire-time"><small>RECOMMENDED FIRE</small><b>{{ formatTime(item.recommendedStartAt) }}</b><span [class.due-now]="ticketService.remainingLabel(item.recommendedStartAt) === 'Start next'">{{ item.actualStartAt ? (item.followed ? 'Followed' : 'Deviation logged') : ticketService.remainingLabel(item.recommendedStartAt) }}</span></div>
               <div class="decision-actions" *ngIf="!item.actualStartAt">
                 <button type="button" class="follow-btn" (click)="recordStart(item)">Start cooking</button>

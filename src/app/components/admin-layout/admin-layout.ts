@@ -83,7 +83,7 @@ export class AdminLayout {
     { label: 'Kitchen Display',     link: '/admin/kds',          icon: '🍳' },
     { label: 'Menu List & Availability',       link: '/admin/stock',        icon: '📦' },
     { label: 'Cooking Time Advisor',   link: '/admin/fire-time',    icon: '🔥' },
-    { label: 'Substitution',        link: '/admin/substitution', icon: '🔄' },
+    // { label: 'Substitution',        link: '/admin/substitution', icon: '🔄' },
   ];
 
   constructor() {

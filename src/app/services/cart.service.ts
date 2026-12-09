@@ -2,7 +2,7 @@ import { Injectable, computed,effect, inject, signal } from '@angular/core';
 import { MenuItem, type Category } from '../data/menu';
 import { OrderService, type DbLatestOrder } from './order.service';
 import { supabase } from './supabase';
-
+import { MenuService } from './menu.service';
 
 export interface CartItem {
   item: MenuItem;
@@ -33,12 +33,53 @@ const POLL_MS = 4000;
 @Injectable({ providedIn: 'root' })
 export class CartService {
   private orders = inject(OrderService);
+  private menuSvc = inject(MenuService);
   private timer: ReturnType<typeof setInterval> | null = null;
   private trackedTable: string | null = null;
   private cartTable = signal<string | null>(null);
   items = signal<CartItem[]>([]);
   count = computed(() => this.items().reduce((sum, c) => sum + c.qty, 0));
   total = computed(() => this.items().reduce((sum, c) => sum + c.qty * c.item.price, 0));
+    /** Warning shown when the customer tries to order more than the kitchen can make. */
+  limitNotice = signal<string | null>(null);
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Max servings still available for a menu item. null = no known limit. */
+  maxFor(itemId: string): number | null {
+    return this.menuSvc.maxServings()[itemId] ?? null;
+  }
+
+  atLimit(itemId: string, qty: number): boolean {
+    const max = this.maxFor(itemId);
+    return max !== null && qty >= max;
+  }
+
+    /** How many more of this item can still be added to the cart. null = no known limit. */
+  remainingFor(itemId: string, qty: number): number | null {
+    const max = this.maxFor(itemId);
+    return max === null ? null : Math.max(max - qty, 0);
+  }
+  
+  overLimit = computed(() =>
+    this.items().some(c => {
+      const max = this.menuSvc.maxServings()[c.item.id];
+      return max != null && c.qty > max;
+    }),
+  );
+
+  refreshStock(): Promise<void> {
+    return this.menuSvc.loadStock();
+  }
+
+  private showLimit(name: string, max: number) {
+    this.limitNotice.set(
+      max <= 0
+        ? `${name} is not available right now.`
+        : `Only ${max} serving${max === 1 ? '' : 's'} of ${name} left.`,
+    );
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.limitNotice.set(null), 3500);
+  }
 
   lastOrder = signal<PlacedOrder | null>(null);
   order = signal<Order | null>(null);
@@ -65,19 +106,37 @@ private async ticketStatus(orderId: number): Promise<OrderStatus | null> {
     : s.every((x) => x === 'pending') ? 'confirmed'
     : 'preparing';
 }
-  addToCart(item: MenuItem) {
+
+  addToCart(item: MenuItem): boolean {
+    const max = this.maxFor(item.id);
+    const inCart = this.items().find(c => c.item.id === item.id)?.qty ?? 0;
+    if (max !== null && inCart + 1 > max) {
+      this.showLimit(item.name, max);
+      return false;
+    }
     this.items.update(list => {
       const existing = list.find(c => c.item.id === item.id);
       return existing
         ? list.map(c => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c))
         : [...list, { item, qty: 1 }];
     });
+    return true;
   }
 
   updateQty(itemId: string, qty: number) {
     if (qty <= 0) {
       this.removeFromCart(itemId);
       return;
+    }
+    const max = this.maxFor(itemId);
+    if (max !== null && qty > max) {
+      const name = this.items().find(c => c.item.id === itemId)?.item.name ?? 'This item';
+      this.showLimit(name, max);
+      if (max <= 0) {
+        this.removeFromCart(itemId);
+        return;
+      }
+      qty = max;
     }
     this.items.update(list => list.map(c => (c.item.id === itemId ? { ...c, qty } : c)));
   }

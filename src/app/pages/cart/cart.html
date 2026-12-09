@@ -28,18 +28,37 @@
           <div class="flex-1 min-w-0">
             <p class="text-sm font-bold truncate" style="font-family: 'Playfair Display', serif; color: #2C1810;">{{ c.item.name }}</p>
             <p class="text-xs" style="color: #9B7B5A;">₱{{ c.item.price.toLocaleString() }} each</p>
+            @if (cart.remainingFor(c.item.id, c.qty) !== null) {
+              @if (cart.remainingFor(c.item.id, c.qty) === 0) {
+                <p class="text-xs font-bold" style="color: #8B2E2E;">You have reached the maximum order for this item.</p>
+              } @else if (cart.remainingFor(c.item.id, c.qty)! <= 10) {
+                <p class="text-xs font-bold" style="color: #9B7B5A;">Only {{ cart.remainingFor(c.item.id, c.qty) }} left</p>
+              }
+            }
           </div>
           <div class="flex items-center gap-2">
             <button
-              (click)="cart.updateQty(c.item.id, c.qty - 1)"
-              class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition-colors"
+              (pointerdown)="$event.button === 0 && startHold(c.item.id, -1)"
+              (pointerup)="stopHold()"
+              (pointerleave)="stopHold()"
+              (pointercancel)="stopHold()"
+              (contextmenu)="$event.preventDefault()"
+              (click)="$event.detail === 0 && step(c.item.id, -1)"
+              class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition-colors select-none touch-manipulation"
               style="background: #E8D5B0; color: #2C1810;"
             >-</button>
             <span class="w-5 text-center text-sm font-bold" style="color: #2C1810; font-family: 'Playfair Display', serif;">{{ c.qty }}</span>
             <button
-              (click)="cart.updateQty(c.item.id, c.qty + 1)"
-              class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition-colors"
+              (pointerdown)="$event.button === 0 && startHold(c.item.id, 1)"
+              (pointerup)="stopHold()"
+              (pointerleave)="stopHold()"
+              (pointercancel)="stopHold()"
+              (contextmenu)="$event.preventDefault()"
+              (click)="$event.detail === 0 && step(c.item.id, 1)"
+              class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition-colors select-none touch-manipulation"
               style="background: #7A3B1E; color: #FFF8EE;"
+              [disabled]="cart.atLimit(c.item.id, c.qty)"
+              [style.opacity]="cart.atLimit(c.item.id, c.qty) ? 0.4 : 1"
             >+</button>
           </div>
           <div class="text-right ml-2">
@@ -107,7 +126,7 @@
     <!-- Submit -->
     <button
       (click)="handleOrder()"
-      [disabled]="submitting()"
+      [disabled]="submitting() || cart.overLimit()"
       class="w-full mt-4 py-3.5 rounded text-base font-bold transition-all hover:opacity-90 active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
       style="background: linear-gradient(135deg, #5C2E0A, #7A3B1E); color: #FFF8EE; font-family: 'Playfair Display', serif;"
     >

@@ -8,6 +8,8 @@ export class MenuService {
   readonly items = signal<MenuItem[]>([]);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+    /** Max servings the kitchen can still make per menu item (key = menu id). Missing/null = no known limit. */
+  readonly maxServings = signal<Record<string, number | null>>({});
 
   private channel: RealtimeChannel | null = null;
   private syncTimer = 0;
@@ -40,8 +42,17 @@ export class MenuService {
       })),
     );
     this.loading.set(false);
+    void this.loadStock();
   }
-
+    async loadStock(): Promise<void> {
+    const { data, error } = await supabase.rpc('get_menu_max_servings');
+    if (error || !data) return; // keep last known limits
+    const next: Record<string, number | null> = {};
+    for (const r of data as any[]) {
+      next[String(r.menu_id)] = r.max_servings == null ? null : Number(r.max_servings);
+    }
+    this.maxServings.set(next);
+  }
   /** Realtime: dishes going out of stock / coming back show up on every customer screen instantly. */
   watch(): void {
     if (this.channel) return;

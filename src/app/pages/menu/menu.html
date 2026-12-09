@@ -266,3 +266,12 @@
     </a>
   </div>
 </div>
+@if (limitNotice()) {
+  <div
+    class="fixed bottom-20 left-1/2 -translate-x-1/2 px-4 py-2 rounded text-xs font-bold shadow z-50"
+    style="background: #8B2E2E; color: #FFF8EE; font-family: 'Lato', sans-serif;"
+    role="alert"
+  >
+    {{ limitNotice() }}
+  </div>
+}

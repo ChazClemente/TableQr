@@ -19,6 +19,7 @@ export class Menu {
   private route = inject(ActivatedRoute);
   private cart = inject(CartService);
   private menu = inject(MenuService);
+  limitNotice = this.cart.limitNotice;
   private substitution = inject(Module8SubstitutionService);
 
   tableId = toSignal(this.route.paramMap.pipe(map(p => p.get('tableId'))), { initialValue: null });
@@ -158,7 +159,7 @@ export class Menu {
 
   handleAdd(item: MenuItem) {
     if (!item.available) return;
-    this.cart.addToCart(item);
+    if (!this.cart.addToCart(item)) return; // blocked by the stock limit
     this.addedId.set(item.id);
     setTimeout(() => this.addedId.set(null), 1200);
   }

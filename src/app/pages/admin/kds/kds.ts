@@ -54,15 +54,34 @@ async acknowledgeCancellation(ticketId: string): Promise<void> {
     this.acknowledgingTicketId.set(null);
   }
 }
-  readonly visibleTickets = computed(() => {
+    readonly visibleTickets = computed(() => {
     const filter = this.activeFilter();
     const category = this.activeCategory();
     const tickets = this.ticketService.tickets();
-    return tickets.filter((ticket) =>
+    const filtered = tickets.filter((ticket) =>
       (filter === 'All' || (!ticket.cancellationAcknowledged && ticket.stage === filter))
       && (!category || ticket.items.some((item) => item.category === ticketCategoryByMenuCategory[category])),
     );
-  
+
+    // Only the "All" tab needs reordering: unfinished orders first, fully served ones last.
+    if (filter !== 'All') return filtered;
+
+    // 0 = cancelled and not yet acknowledged (needs attention), 1 = still has items to cook/serve, 2 = done
+    const rank = (ticket: KitchenTicket): number => {
+      const activeItems = ticket.items.filter((item) => item.quantity > 0);
+      const cancelled = ticket.isVoided || activeItems.length === 0;
+      if (cancelled) return ticket.cancellationAcknowledged ? 2 : 0;
+      return activeItems.every((item) => item.status === 'Served') ? 2 : 1;
+    };
+
+    return [...filtered].sort((a, b) => {
+      const diff = rank(a) - rank(b);
+      if (diff !== 0) return diff;
+      // Waiting orders: oldest first (FCFS). Finished orders: most recent first.
+      return rank(a) === 2
+        ? b.submittedAt.getTime() - a.submittedAt.getTime()
+        : a.submittedAt.getTime() - b.submittedAt.getTime();
+    });
   });
 
   private readonly destroyRef = inject(DestroyRef);

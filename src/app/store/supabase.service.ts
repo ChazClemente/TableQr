@@ -6,7 +6,7 @@ interface SupabaseRuntimeConfig {
   publishableKey: string;
 }
 
-export type StaffRole = 'admin' | 'cashier' | 'kitchen';
+export type StaffRole = 'admin' | 'cashier' | 'kitchen' | 'waiter';
 export type AuditEventType =
   | 'staff_signed_in'
   | 'staff_signed_out'

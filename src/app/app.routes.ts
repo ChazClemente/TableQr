@@ -41,7 +41,9 @@ export const routes: Routes = [
   { path: 'cashier/bills',    canActivate: [roleGuard(['cashier'])], loadComponent: () => import('./pages/cashier/bill-settlement/bill-settlement').then(m => m.BillSettlement) },
   { path: 'cashier/receipts', canActivate: [roleGuard(['cashier'])], loadComponent: () => import('./pages/cashier/receipts/receipts').then(m => m.Receipts) },
   { path: 'cashier/closing',  canActivate: [roleGuard(['cashier'])], loadComponent: () => import('./pages/cashier/day-closing/day-closing').then(m => m.DayClosingComponent) },
-
+   
+    // WAITER (view only)
+  { path: 'waiter', canActivate: [roleGuard(['waiter'])], loadComponent: () => import('././pages/waiter/waiter-view/waiter-view').then(m => m.WaiterView) },
   // Inventory
   { path: 'inventory/ingredients', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/inventory/ingredient-master/ingredient-master').then(m => m.IngredientMaster) },
   { path: 'inventory/recipes', canActivate: [roleGuard(['admin'])], loadComponent: () => import('./pages/inventory/recipe-mapping/recipe-mapping').then(m => m.RecipeMapping) },

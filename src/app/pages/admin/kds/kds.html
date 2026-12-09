@@ -116,7 +116,7 @@
         <p class="kds-void-notice">VOIDED · DO NOT PREPARE</p>
       } @else if (!hasItemsToPrepare) {
         <p class="kds-void-notice">ALL ITEMS REFUNDED · DO NOT PREPARE</p>
-      } @else {
+      }  @else if (ticket.stage !== 'Served') {
         <div class="progress-row">
           <span>{{ ticketService.elapsedMinutes(ticket) }} min</span>
           <span>{{ ticket.benchmarkMinutes }}m est.</span>

@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { SupabaseService } from '../../store/supabase.service';
@@ -65,6 +65,7 @@ const REDIRECT_BY_ROLE: Record<string, string> = {
   admin: '/admin/home',
   cashier: '/cashier/pos',
   kitchen: '/admin/kds',
+  waiter: '/waiter',
 };
 @Component({
   selector: 'app-login',
@@ -74,7 +75,7 @@ const REDIRECT_BY_ROLE: Record<string, string> = {
 export class Login {
   private router = inject(Router);
   private supabase = inject(SupabaseService);
-
+  private cdr = inject(ChangeDetectorRef);
   roleCards = ROLE_CARDS;
   step: Step = 'form';
   card: RoleCard | null = STAFF_CARD;
@@ -103,6 +104,7 @@ export class Login {
   }
 
   this.loading = true;
+  this.cdr.markForCheck();
   try {
     console.log('1 signIn...');
     const user = await this.supabase.signIn(this.username.trim(), this.password);
@@ -139,8 +141,9 @@ export class Login {
   } catch (error) {
     console.error('Login failed at:', error);
     this.error = error instanceof Error ? error.message : 'Sign-in failed.';
-  } finally {
+   } finally {
     this.loading = false;
+    this.cdr.markForCheck();
   }
 }
 

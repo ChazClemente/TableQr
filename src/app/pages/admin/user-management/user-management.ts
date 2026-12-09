@@ -3,19 +3,21 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SupabaseService, type StaffProfile, type StaffRole } from '../../../store/supabase.service';
-type Role = 'Admin' | 'Cashier' | 'Kitchen';
+type Role = 'Admin' | 'Cashier' | 'Kitchen' | 'Waiter';
 type Filter = 'all' | 'inactive' | 'pending' | StaffRole;
 
-const ROLES: Role[] = ['Admin', 'Cashier', 'Kitchen'];
+const ROLES: Role[] = ['Admin', 'Cashier', 'Kitchen', 'Waiter'];
 const ROLE_TO_STAFF_ROLE: Record<Role, StaffRole> = {
   Admin: 'admin',
   Cashier: 'cashier',
   Kitchen: 'kitchen',
+  Waiter: 'waiter',
 };
 const STAFF_ROLE_TO_ROLE: Record<StaffRole, Role> = {
   admin: 'Admin',
   cashier: 'Cashier',
   kitchen: 'Kitchen',
+  waiter: 'Waiter', 
 };
 
 const ROLE_META: Record<Role, { bg: string; text: string; border: string; icon: string; permissions: string[] }> = {
@@ -30,6 +32,10 @@ const ROLE_META: Record<Role, { bg: string; text: string; border: string; icon: 
   Kitchen: {
     bg: '#D4A84318', text: '#8B6914', border: '#D4A84350', icon: '👨‍🍳',
     permissions: ['Kitchen display (KDS)', 'View menu list and availability'],
+  },
+    Waiter: {
+    bg: '#2C608018', text: '#2C6080', border: '#2C608050', icon: '🛎',
+    permissions: ['View orders and what is ready to serve'],
   },
 };
 
@@ -62,6 +68,7 @@ export class UserManagement implements OnInit, OnDestroy {
     { id: 'admin', label: 'Admin' },
     { id: 'cashier', label: 'Cashier' },
     { id: 'kitchen', label: 'Kitchen' },
+      { id: 'waiter', label: 'Waiter' },
     { id: 'pending', label: 'Pending' },
     { id: 'inactive', label: 'Inactive' },
   ];

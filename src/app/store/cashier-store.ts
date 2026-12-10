@@ -1220,12 +1220,15 @@ private readonly sb = this.supabase.client;
       approvedBy?: string;
     },
   ): Promise<void> {
+        const processedBy =
+      input.approvedBy ?? (await this.currentStaffName());
+
     const { error } = await this.sb.rpc('process_refund', {
       p_bill_id: Number(tx.billId),
       p_type: input.type,
       p_amount: input.amount,
       p_reason: input.reason,
-      p_approved_by: input.approvedBy ?? 'Manager',
+      p_approved_by: processedBy,
 
       p_items: input.items.map((item) => ({
         order_item_id: item.orderItemId,
@@ -1233,7 +1236,6 @@ private readonly sb = this.supabase.client;
         amount: item.amount,
       })),
     });
-
     if (error) throw error;
 
     await this.loadTransactions();

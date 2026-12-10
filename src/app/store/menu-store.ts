@@ -16,7 +16,8 @@ export class MenuStore {
   readonly items = signal<MenuItem[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
-  
+    /** Max servings still available per menu item (key = menu id). Missing/null = no known limit. */
+  readonly maxServings = signal<Record<string, number | null>>({});
   // Store the category emojis here
   readonly categoryEmojis = signal<Record<string, string>>({});
   private channel: RealtimeChannel | null = null;
@@ -46,6 +47,7 @@ export class MenuStore {
       this.error.set(menuError.message);
       console.error("Menu Error:", menuError);
       this.loading.set(false);
+      void this.loadStock();
       return;
     }
 
@@ -99,6 +101,16 @@ export class MenuStore {
     if (error) { console.error('Save menu error:', error); throw error; }
     await this.load();
     return String(data.menu_id);
+  }
+
+    async loadStock(): Promise<void> {
+    const { data, error } = await this.sb.rpc('get_menu_max_servings');
+    if (error || !data) return; // keep the last known limits
+    const next: Record<string, number | null> = {};
+    for (const r of data as any[]) {
+      next[String(r.menu_id)] = r.max_servings == null ? null : Number(r.max_servings);
+    }
+    this.maxServings.set(next);
   }
 
   async deleteMenuItem(id: string) {

@@ -116,6 +116,7 @@
             <div class="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">
               @for (item of filteredItems(); track item.id) {
                 @let inCart = qtyInCart(item.id);
+                @let left = stockLeft(item.id);
                 <div
                   (click)="addItem(item)"
                   class="flex flex-col rounded-lg overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
@@ -139,6 +140,13 @@
                     }
 
                     @if (!item.available) {
+                      @if (item.available && left !== null) {
+  <span class="absolute bottom-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold"
+        [style.background]="left <= 3 ? '#C0392B' : '#2C1810cc'"
+        style="color: #FFF8EE;">
+    {{ left > 0 ? left + ' left' : 'None left' }}
+  </span>
+}
                       <span class="absolute top-2 right-2 px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider" style="background: #C0392B; color: white;">
                         Sold out
                       </span>
@@ -217,9 +225,10 @@
                     {{ line.qty }}
                   </span>
                   <button
-                    (click)="setQty(line.item.id, line.qty + 1)"
-                    class="w-7 h-7 rounded-full flex items-center justify-center font-bold transition-colors"
-                    style="background: #7A3B1E; color: #FFF8EE">+</button>
+  (click)="setQty(line.item.id, line.qty + 1)"
+  [disabled]="atLimit(line.item.id, line.qty)"
+  class="w-7 h-7 rounded-full flex items-center justify-center font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+  style="background: #7A3B1E; color: #FFF8EE">+</button>
                 </div>
               </div>
             }
@@ -258,4 +267,12 @@
       }
     </div>
   </div>
+    @if (limitNotice()) {
+    <div
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded text-xs font-bold shadow z-50"
+      style="background: #8B2E2E; color: #FFF8EE; font-family: 'Lato', sans-serif;"
+      role="alert">
+      {{ limitNotice() }}
+    </div>
+  }
 </app-cashier-layout>

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, DestroyRef } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CashierLayout } from '../../../components/cashier-layout/cashier-layout';
 import { OrderTypeModal } from '../../../components/order-type-modal/order-type-modal';
@@ -6,6 +6,7 @@ import { type MenuItem, type Category } from '../../../data/menu';
 import { MenuStore } from '../../../store/menu-store';
 import { CashierStore, type BillItem, type OrderType } from '../../../store/cashier-store';
 import { SupabaseService } from '../../../store/supabase.service'; 
+
 
 interface CartLine {
   item: MenuItem;
@@ -40,8 +41,19 @@ export class PosTerminal {
   saving = signal(false);
   saveError = signal<string | null>(null);
 
+    private destroyRef = inject(DestroyRef);
+
+  // quantities already in the order being edited (their stock was already used)
+  private originalQty = new Map<string, number>();
+
+  limitNotice = signal<string | null>(null);
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
   constructor() {
     this.route.queryParamMap.subscribe(params => {
+          void this.menu.loadStock();
+    const stockTimer = setInterval(() => void this.menu.loadStock(), 15000);
+    this.destroyRef.onDestroy(() => clearInterval(stockTimer));
       const addToOrder = params.get('addToOrder');
       if (addToOrder) {
         this.isLoadingExisting.set(true);
@@ -124,6 +136,9 @@ export class PosTerminal {
     });
 
     this.cart.set(cartLines);
+        this.originalQty = new Map(
+      cartLines.map(l => [l.item.id, l.qty] as [string, number]),
+    );
     this.isLoadingExisting.set(false);
   }
 
@@ -155,6 +170,7 @@ export class PosTerminal {
     this.orderType.set(null);
     this.cart.set([]);
     this.editingBillId.set(null);
+        this.originalQty.clear();
   }
 
   selectCategory(cat: Category) {
@@ -175,8 +191,44 @@ export class PosTerminal {
     return this.cart().find(c => c.item.id === id)?.qty;
   }
 
-  addItem(item: MenuItem) {
+    /** Max servings of this item for the current order. null = no known limit. */
+  maxFor(itemId: string): number | null {
+    const max = this.menu.maxServings()[itemId];
+    if (max == null) return null;
+    return max + (this.originalQty.get(itemId) ?? 0);
+  }
+
+  atLimit(itemId: string, qty: number): boolean {
+    const max = this.maxFor(itemId);
+    return max !== null && qty >= max;
+  }
+
+  /** How many more can still be added. null = no known limit. */
+  stockLeft(itemId: string): number | null {
+    const max = this.maxFor(itemId);
+    return max === null ? null : Math.max(max - (this.qtyInCart(itemId) ?? 0), 0);
+  }
+
+  private showLimit(name: string, max: number) {
+    this.limitNotice.set(
+      max <= 0
+        ? `${name} is not available right now.`
+        : `Only ${max} serving${max === 1 ? '' : 's'} of ${name} left.`,
+    );
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.limitNotice.set(null), 3500);
+  }
+
+    addItem(item: MenuItem) {
     if (!item.available) return;
+
+    const max = this.maxFor(item.id);
+    const inCart = this.qtyInCart(item.id) ?? 0;
+    if (max !== null && inCart + 1 > max) {
+      this.showLimit(item.name, max);
+      return;
+    }
+
     this.cart.update(prev => {
       const ex = prev.find(c => c.item.id === item.id);
       return ex
@@ -186,8 +238,23 @@ export class PosTerminal {
   }
 
   setQty(id: string, qty: number) {
-    if (qty <= 0) this.cart.update(prev => prev.filter(c => c.item.id !== id));
-    else this.cart.update(prev => prev.map(c => (c.item.id === id ? { ...c, qty } : c)));
+    if (qty <= 0) {
+      this.cart.update(prev => prev.filter(c => c.item.id !== id));
+      return;
+    }
+
+    const max = this.maxFor(id);
+    if (max !== null && qty > max) {
+      const name = this.cart().find(c => c.item.id === id)?.item.name ?? 'This item';
+      this.showLimit(name, max);
+      if (max <= 0) {
+        this.cart.update(prev => prev.filter(c => c.item.id !== id));
+        return;
+      }
+      qty = max;
+    }
+
+    this.cart.update(prev => prev.map(c => (c.item.id === id ? { ...c, qty } : c)));
   }
 
   clearCart() {
@@ -203,6 +270,18 @@ export class PosTerminal {
     });
     if (soldOut.length) {
       this.saveError.set(`${soldOut.map(c => c.item.name).join(', ')} just went out of stock. Please remove it from the order.`);
+      return;
+    }
+        const overStock = this.cart().filter(c => {
+      const max = this.maxFor(c.item.id);
+      return max !== null && c.qty > max;
+    });
+    if (overStock.length) {
+      this.saveError.set(
+        `Not enough stock for: ${overStock
+          .map(c => `${c.item.name} (max ${this.maxFor(c.item.id)})`)
+          .join(', ')}.`,
+      );
       return;
     }
 
@@ -221,9 +300,11 @@ export class PosTerminal {
 
       if (existingId) {
         await this.store.updateBillItems(existingId, items, this.tableLabel());
+              void this.menu.loadStock();
         this.router.navigate(['/cashier/bills'], { queryParams: { highlight: existingId } });
       } else {
         const bill = await this.store.createBill(items, type, this.tableLabel(), 'pos');
+              void this.menu.loadStock();
         this.router.navigate(['/cashier/bills'], { queryParams: { highlight: bill.id } });
       }
     } catch (e) {
